@@ -593,7 +593,7 @@ const ACT = {
       const uid = us.docs[0].id; if (uid === o.userId) return toast('لا يمكن تسليم الهدية لحساب الدافع');
       await grantTo(uid, [k], 'gift:' + o.ref);
       await db.collection('orders').doc(o.id).update({ giftDelivered: { uid, email: em, at: now() } });
-      toast('تم تسليم الهدية'); VIEWS.orders();
+      try { const tk = await auth.currentUser.getIdToken(); fetch('https://sarmad-bot.khaledahmedelbrbary80.workers.dev/adm/giftmail', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: tk, orderId: o.id }) }).catch(() => { }); } catch (e) { } toast('تم تسليم الهدية'); VIEWS.orders();
     } catch (e) { toast('فشل التسليم'); }
   },
   async ostat(el) {
