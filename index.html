@@ -68,7 +68,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
 const colGet = async n => { const s = await db.collection(n).get(), a = []; s.forEach(d => a.push({ ...d.data(), id: d.id })); return a; };
 const ST = { tab: 'dash', cache: {}, cur: null, open: new Set(), filter: 'all', q: '' };
-const TABS = [['dash', 'الرئيسية'], ['orders', 'الطلبات والمدفوعات'], ['messages', 'الرسائل والطلبات'], ['blocked', 'المحظورون'], ['users', 'المستخدمون'], ['news', 'النشرة البريدية'], ['coupons', 'أكواد الخصم'], ['paylinks', 'روابط الدفع'], ['engage', 'التفاعل والإشعارات'], ['certs', 'الشهادات'], ['files', 'الملفات المرفوعة'], ['aid', 'نساعد بعض'],['aitasks', 'مهام الذكاء الاصطناعي'],['labs', 'المعمل التفاعلي'], ['courses', 'الدورات'], ['tracks', 'المسارات'], ['posts', 'المقالات'], ['apps', 'التطبيقات'], ['tam', 'بوابة تم'], ['learners', 'المتعلمون'], ['settings', 'الباقات والإعدادات'], ['media', 'رفع الصور']];
+const TABS = [['dash', 'الرئيسية'], ['orders', 'الطلبات والمدفوعات'], ['messages', 'الرسائل والطلبات'], ['blocked', 'المحظورون'], ['users', 'المستخدمون'], ['news', 'النشرة البريدية'], ['coupons', 'أكواد الخصم'], ['paylinks', 'روابط الدفع'], ['engage', 'التفاعل والإشعارات'], ['certs', 'الشهادات'], ['files', 'الملفات المرفوعة'], ['aid', 'نساعد بعض'],['aitasks', 'مهام الذكاء الاصطناعي'],['labs', 'المعمل التفاعلي'], ['courses', 'الدورات'], ['tracks', 'المسارات'], ['posts', 'المقالات'], ['apps', 'التطبيقات'], ['tam', 'بوابة تم'], ['learners', 'المتعلمون'], ['restrict', 'القيود'], ['settings', 'الباقات والإعدادات'], ['media', 'رفع الصور']];
 
 /* ---------- text <-> blocks ---------- */
 function textToBlocks(t) {
@@ -246,7 +246,7 @@ const VIEWS = {
     const pend = c.filter(x => !['approved', 'revoked', 'rejected'].includes(x.status) && !x.revoked), rest = c.filter(x => !pend.includes(x));
     const rowf = x => { const [k, n] = stat(x); const act = pend.includes(x) ? `<button class="btn s p" data-act="certOk" data-id="${esc(x.id)}">اعتماد (الكورس منتهي)</button> <button class="btn s d" data-act="certNo" data-id="${esc(x.id)}">رفض</button>` : (x.revoked || x.status === 'revoked') ? `<button class="btn s" data-act="certOk" data-id="${esc(x.id)}">استعادة</button>` : x.status === 'approved' ? `<button class="btn s d" data-act="certRev" data-id="${esc(x.id)}">إلغاء</button>` : ''; return `<tr><td class="mono">${esc(x.id)}</td><td>${esc(x.name || '')}<br><span class="muted mono">${esc(x.sid || '')}</span></td><td>${esc(x.courseAr || x.courseId)}</td><td>${fdate(x.at)}</td><td><span class="tag ${k}">${n}</span></td><td>${act}</td></tr>`; };
     const tbl = (h, rows, e) => `<div class="card tw"><h2 style="margin:0 0 8px">${h}</h2><table><thead><tr><th>الكود</th><th>الاسم</th><th>الكورس</th><th>التاريخ</th><th>الحالة</th><th></th></tr></thead><tbody>${rows.map(rowf).join('') || `<tr><td colspan="6" class="muted">${e}</td></tr>`}</tbody></table></div>`;
-    main(`<h1>الشهادات (${c.length})</h1>${sg.img && sg.name ? '' : '<div class="card" style="border-color:var(--bad)"><b>لا يوجد توقيع للمدير.</b> ارفعه من «الباقات والإعدادات» قبل اعتماد أي شهادة.</div>'}
+    main(`<h1>الشهادات (${c.length})</h1><div class="row" style="margin:8px 0"><button class="btn s" data-act="certPubAll">مزامنة صفحة التحقق العامة (مرة واحدة)</button> <span class="muted xs">تنسخ لكل شهادة معتمدة بيانات التحقق المخفية (اسم مخفي، دورة، تاريخ) إلى certpub</span></div>${sg.img && sg.name ? '' : '<div class="card" style="border-color:var(--bad)"><b>لا يوجد توقيع للمدير.</b> ارفعه من «الباقات والإعدادات» قبل اعتماد أي شهادة.</div>'}
     ${tbl('طلبات تنتظر اعتماد الفريق (' + pend.length + ')', pend, 'لا توجد طلبات.')}
     <div class="card"><h2>إصدار شهادة مباشرة (إنهاء الكورس لمستخدم)</h2><div class="g2"><div class="f"><label>المستخدم</label><select id="ci-u">${us.map(u => `<option value="${esc(u.id)}">${esc((u.name || '') + ' — ' + (u.sid || u.email || ''))}</option>`).join('')}</select></div><div class="f"><label>الكورس</label><select id="ci-c">${courses.map(x => `<option value="${esc(x.id)}">${esc(x.t ? x.t.ar : x.id)}</option>`).join('')}</select></div></div><div class="sticky"><button class="btn p" data-act="certIssue">إصدار واعتماد</button></div></div>
     ${tbl('كل الشهادات', rest, 'لا توجد شهادات.')}`);
@@ -319,6 +319,18 @@ const VIEWS = {
     busy(); const u = await colGet('users').catch(() => []); u.sort((a, b) => ms(b.created) - ms(a.created)); ST.cache.users = u;
     const q = ST.q.toLowerCase(), list = u.filter(x => !q || [x.name, x.email, x.phone, x.sid].join(' ').toLowerCase().includes(q)).slice(0, 300);
     main(`<h1>المتعلمون وتقدمهم (${u.length})</h1><div class="card tw"><table><thead><tr><th>الاسم</th><th>الإيميل</th><th>انضم</th><th>الباقة</th><th></th></tr></thead><tbody>${list.map(x => `<tr><td>${esc(x.name)}</td><td class="mono" dir="ltr">${esc(x.email || '')}</td><td>${fdate(x.created)}</td><td>${esc(x.plan || (x.sub && x.sub.plan) || '')}</td><td><button class="btn s" data-act="learnerCard" data-id="${esc(x.id)}">التقدم</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">لا يوجد مستخدمون.</td></tr>'}</tbody></table></div>`);
+  },
+  async restrict() {
+    busy(); const [rs, us] = await Promise.all([colGet('restrictions').catch(() => []), colGet('users').catch(() => [])]);
+    const um = Object.fromEntries(us.map(u => [u.id, u])); rs.sort((a, b) => ms(b.at) - ms(a.at));
+    const SC = { all: 'كل شيء', learning: 'التعلّم', payments: 'المدفوعات', tam: 'بوابة تم' };
+    const q = (ST.q || '').toLowerCase(), found = q ? us.filter(x => [x.name, x.email, x.phone, x.sid].join(' ').toLowerCase().includes(q)).slice(0, 8) : [];
+    const on = rs.filter(r => r.on);
+    main(`<h1>القيود (${on.length} فعّال)</h1><p class="muted">التقييد يُطبَّق على الموقع وفي قواعد قاعدة البيانات، ويصل المستخدم إيميل بالسبب. يمكن رفعه من هنا في أي وقت.</p>
+    <div class="f" style="max-width:380px;margin:10px 0"><input id="rq" placeholder="ابحث عن مستخدم لتقييده (اسم / إيميل / موبايل)" value="${esc(ST.q || '')}"></div>
+    ${found.length ? `<div class="card tw" style="margin-bottom:12px"><table><tbody>${found.map(x => `<tr><td>${esc(x.name || '')}</td><td dir="ltr">${esc(x.email || '')}</td><td><button class="btn s" data-act="restrictOpen" data-id="${esc(x.id)}">تقييد</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="card tw"><table><thead><tr><th>المستخدم</th><th>النطاق</th><th>السبب</th><th>ينتهي</th><th>بواسطة</th><th>الحالة</th><th></th></tr></thead><tbody>${rs.map(r => { const u = um[r.id] || {}; return `<tr><td>${esc(u.name || r.id)}<div class="muted xs" dir="ltr">${esc(u.email || '')}</div></td><td>${esc((r.scopes || []).map(s => SC[s] || s).join('، '))}</td><td>${esc(r.reason || '')}</td><td>${esc(r.until ? fdate(r.until) : 'بدون')}</td><td class="muted xs" dir="ltr">${esc(r.by || '')}<br>${esc(fdate(r.at))}</td><td>${r.on ? '<b>مقيّد</b>' : '<span class="muted">مرفوع</span>'}</td><td>${r.on ? `<button class="btn s" data-act="restrictOpen" data-id="${esc(r.id)}">تعديل</button> <button class="btn s" data-act="unrestrict" data-id="${esc(r.id)}">رفع التقييد</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">لا توجد قيود.</td></tr>'}</tbody></table></div>`);
+    $('#rq').oninput = e => { ST.q = e.target.value; const p = e.target.selectionStart; VIEWS.restrict().then(() => { const i = $('#rq'); i.focus(); i.setSelectionRange(p, p); }); };
   },
   async settings() {
     busy(); let s = {}; try { const d = await db.collection('settings').doc('site').get(); if (d.exists) s = d.data(); } catch (e) { }
@@ -518,15 +530,15 @@ const ACT = {
   optDel(el) { const st = getP(ST.cur.obj, el.dataset.p), i = +el.dataset.i; if (st.o.length <= 2) return; st.o.splice(i, 1); if (st.a === i) st.a = 0; else if (st.a > i) st.a--; renderEditor(); },
   optAdd(el, focus) { const p = el.dataset.p, st = getP(ST.cur.obj, p); if ((st.o || []).length >= 8) return; st.o.push(''); renderEditor(); const n = st.o.length - 1; setTimeout(() => { const f = document.querySelector(`[data-opt="${p}"][data-i="${n}"][data-l="ar"]`); if (f) f.focus(); }, 30); },
   async certMail(id, kind) { try { const tk = await auth.currentUser.getIdToken(); fetch('https://sarmad-bot.khaledahmedelbrbary80.workers.dev/adm/certmail', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: tk, certId: id, kind }) }).catch(() => { }); } catch (e) { } },
-  async certOk(el) { const sg = ST.cache.sig || {}; if (!sg.img || !sg.name) return toast('ارفع توقيع المدير واسمه من الإعدادات أولًا'); if (!confirm('تأكيد: هذا المستخدم أنهى الكورس واعتماد الشهادة؟')) return; await db.collection('certs').doc(el.dataset.id).update({ status: 'approved', revoked: false, approvedAt: now(), approvedBy: auth.currentUser.email, sig: { img: sg.img, name: sg.name, title: sg.title || '' } }); ACT.certMail(el.dataset.id, 'cert_issued'); toast('تم الاعتماد'); VIEWS.certs(); },
-  async certNo(el) { if (confirm('رفض الطلب؟')) { await db.collection('certs').doc(el.dataset.id).update({ status: 'rejected' }); ACT.certMail(el.dataset.id, 'cert_rejected'); VIEWS.certs(); } },
-  async certRev(el) { if (confirm('إلغاء هذه الشهادة؟')) { await db.collection('certs').doc(el.dataset.id).update({ status: 'revoked', revoked: true }); VIEWS.certs(); } },
+  async certOk(el) { const sg = ST.cache.sig || {}; if (!sg.img || !sg.name) return toast('ارفع توقيع المدير واسمه من الإعدادات أولًا'); if (!confirm('تأكيد: هذا المستخدم أنهى الكورس واعتماد الشهادة؟')) return; await ACT.certCommit(el.dataset.id, { status: 'approved', revoked: false, approvedAt: now(), approvedBy: auth.currentUser.email, sig: { img: sg.img, name: sg.name, title: sg.title || '' } }); ACT.certMail(el.dataset.id, 'cert_issued'); toast('تم الاعتماد'); VIEWS.certs(); },
+  async certNo(el) { if (confirm('رفض الطلب؟')) { await ACT.certCommit(el.dataset.id, { status: 'rejected' }); ACT.certMail(el.dataset.id, 'cert_rejected'); VIEWS.certs(); } },
+  async certRev(el) { if (confirm('إلغاء هذه الشهادة؟')) { await ACT.certCommit(el.dataset.id, { status: 'revoked', revoked: true }); VIEWS.certs(); } },
   async certIssue() {
     const sg = ST.cache.sig || {}; if (!sg.img || !sg.name) return toast('ارفع توقيع المدير واسمه من الإعدادات أولًا');
     const u = ST.cache.users.find(x => x.id === $('#ci-u').value), c = ST.cache.ccourses.find(x => x.id === $('#ci-c').value); if (!u || !c) return;
     const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', code = 'CRT-' + Array.from(crypto.getRandomValues(new Uint8Array(10)), x => A[x % A.length]).join('');
     if (!confirm('إصدار شهادة ' + (c.t ? c.t.ar : c.id) + ' للمستخدم ' + u.name + '؟')) return;
-    await db.collection('certs').doc(code).set({ userId: u.id, name: u.name || '', sid: u.sid || '', courseId: c.id, courseAr: c.t.ar, courseEn: c.t.en || c.t.ar, hours: c.hours || 0, status: 'approved', revoked: false, at: now(), approvedAt: now(), approvedBy: auth.currentUser.email, sig: { img: sg.img, name: sg.name, title: sg.title || '' } }); toast('تم الإصدار: ' + code); VIEWS.certs();
+    await ACT.certCommit(code, { userId: u.id, name: u.name || '', sid: u.sid || '', courseId: c.id, courseAr: c.t.ar, courseEn: c.t.en || c.t.ar, hours: c.hours || 0, status: 'approved', revoked: false, at: now(), approvedAt: now(), approvedBy: auth.currentUser.email, sig: { img: sg.img, name: sg.name, title: sg.title || '' } }); toast('تم الإصدار: ' + code); VIEWS.certs();
   },
   fsCopy(el) { navigator.clipboard.writeText(el.dataset.v).then(() => toast('تم النسخ')); },
   async fsDel(el) { if (confirm('حذف الملف نهائيًا؟ أي درس يستخدمه سيتعطّل.')) { upBar('جارٍ الحذف…', 50); try { await delFs(el.dataset.id); } catch (e) { toast('فشل الحذف'); } upBar(null); VIEWS.files(); } },
@@ -603,7 +615,7 @@ const ACT = {
   },
   async cpTog(el) { await db.collection('coupons').doc(el.dataset.id).update({ active: !!el.dataset.v }); VIEWS.coupons(); },
   async cpDel(el) { if (confirm('حذف الكود؟')) { await db.collection('coupons').doc(el.dataset.id).delete(); VIEWS.coupons(); } },
-  async certTog(el) { await db.collection('certs').doc(el.dataset.id).update({ revoked: !!el.dataset.v }); VIEWS.certs(); },
+  async certTog(el) { await ACT.certCommit(el.dataset.id, { revoked: !!el.dataset.v }); VIEWS.certs(); },
   ofilter(el) { ST.filter = el.dataset.v; VIEWS.orders(); },
   async giftSend(el) {
     const o = (ST.cache.orders || []).find(x => x.id === el.dataset.id); if (!o || o.kind !== 'sadaqa' || o.status !== 'paid' || o.giftDelivered) return;
@@ -658,8 +670,72 @@ const ACT = {
     <h3>التقدم</h3>${prog.map(p => row(p.id, done(p) + ' درس مكتمل')).join('') || '<p class="muted">لا يوجد تقدم.</p>'}
     <h3>الطلبات (${ord.length})</h3>${ord.map(o => row((o.ref || o.id) + ' · ' + (typeof o.title === 'object' ? (o.title.ar || '') : (o.title || '')), (o.status || '') + ' · ' + (o.amount || 0) + ' ' + (o.currency || ''))).join('') || '<p class="muted">لا توجد.</p>'}
     <h3>الشهادات (${certs.length})</h3>${certs.map(c => row(c.id, (c.courseAr || c.courseId || '') + ' · ' + (c.revoked ? 'ملغاة' : c.status || ''))).join('') || '<p class="muted">لا توجد.</p>'}
-    <div class="row" style="margin-top:12px"><button class="btn" data-act="cardClose">إغلاق</button></div></div>`;
+    <div class="row" style="margin-top:12px"><button class="btn" data-act="restrictOpen" data-id="${esc(uid)}">تقييد الحساب</button> <button class="btn" data-act="cardClose">إغلاق</button></div></div>`;
     document.body.appendChild(ov);
+  },
+  certPublicData(c) {
+    const mk = s => { const w = String(s || '').trim().split(/\s+/).filter(Boolean).map(x => { const a = [...x]; return a.length < 2 ? a[0] + '\u2022\u2022\u2022' : a[0] + '\u2022'.repeat(Math.min(4, Math.max(2, a.length - 2))) + (a.length > 2 ? a[a.length - 1] : ''); }); return w.join(' ') || '\u2022\u2022\u2022\u2022'; };
+    if (c.status !== 'approved' && !c.revoked && c.status !== 'revoked') return null;
+    return { status: c.revoked || c.status === 'revoked' ? 'revoked' : 'approved', revoked: !!c.revoked || c.status === 'revoked', courseAr: c.courseAr || '', courseEn: c.courseEn || c.courseAr || '', hours: c.hours || 0, at: c.approvedAt || c.at || null, nameMaskAr: mk(c.nameAr || c.name), nameMaskEn: mk(c.nameEn || c.name) };
+  },
+  async certCommit(id, patch) {
+    const ref = db.collection('certs').doc(id), snap = await ref.get(), c = Object.assign({}, snap.exists ? snap.data() : {}, patch);
+    const pub = db.collection('certpub').doc(id), data = ACT.certPublicData(c), b = db.batch();
+    b.set(ref, patch, { merge: true }); if (data) b.set(pub, data); else b.delete(pub);
+    await b.commit();
+  },
+  async certPub(id) {
+    const s = await db.collection('certs').doc(id).get(), data = s.exists ? ACT.certPublicData(s.data()) : null;
+    if (data) await db.collection('certpub').doc(id).set(data); else await db.collection('certpub').doc(id).delete();
+    return !!data;
+  },
+  async certPubAll() {
+    if (!confirm('مزامنة وفحص جميع سجلات التحقق؟ لا تُغلق الصفحة حتى تظهر نتيجة الفحص.')) return;
+    const all = await colGet('certs'), ids = new Set(all.map(c => c.id)); let synced = 0, errors = 0;
+    for (const c of all) { try { if (await ACT.certPub(c.id)) synced++; } catch (e) { errors++; } }
+    const publicRows = await colGet('certpub');
+    for (const p of publicRows) if (!ids.has(p.id)) { try { await db.collection('certpub').doc(p.id).delete(); } catch (e) { errors++; } }
+    const fresh = await colGet('certs'), pubs = await colGet('certpub'), pm = Object.fromEntries(pubs.map(p => [p.id,p]));
+    const norm = v => v && typeof v.toMillis === 'function' ? v.toMillis() : v;
+    const eq = (a,b) => !!a && Object.keys(a).length === Object.keys(b).length && Object.keys(b).every(k => JSON.stringify(norm(a[k])) === JSON.stringify(norm(b[k])));
+    let expected = 0, mismatches = 0;
+    for (const c of fresh) { const want = ACT.certPublicData(c), got = pm[c.id]; if (want) expected++; if (got) { const d = Object.assign({},got); delete d.id; if (!want || !eq(d,want)) mismatches++; } else if (want) mismatches++; }
+    for (const p of pubs) if (!fresh.some(c => c.id === p.id)) mismatches++;
+    const result = { total: fresh.length, expected, public: pubs.length, synced, errors, mismatches, ready: !errors && !mismatches && expected === pubs.length };
+    ST.certPubAudit = result;
+    toast((result.ready ? 'اجتاز الفحص. ' : 'الفحص لم يكتمل. لا تنشر قواعد القفل. ') + 'الشهادات: ' + result.total + '، العامة المطلوبة: ' + expected + '، العامة الموجودة: ' + pubs.length + '، أخطاء: ' + errors + '، اختلافات: ' + mismatches);
+    return result;
+  },
+  async restrictOpen(el) {
+    const uid = el.dataset.id, u = (ST.cache.users || []).find(x => x.id === uid) || (await colGet('users').catch(() => [])).find(x => x.id === uid) || { id: uid };
+    const ex = (await db.collection('restrictions').doc(uid).get().catch(() => null)); const d = ex && ex.exists ? ex.data() : {};
+    const sc = d.on ? d.scopes || [] : [], opt = (k, n) => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input style="width:auto;flex:0 0 auto" type="checkbox" name="rs" value="${k}"${sc.includes(k) ? ' checked' : ''}> ${n}</label>`;
+    const ov = document.createElement('div'); ov.id = 'cardOv'; ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px';
+    ov.innerHTML = `<div class="card" style="max-width:520px;width:100%;margin:auto"><h2>تقييد ${esc(u.name || uid)}</h2><p class="muted" dir="ltr">${esc(u.email || '')}</p>
+    <h3>ما الذي يُمنع؟</h3>${opt('all', 'كل شيء (تعلّم ومدفوعات وبوابة تم وتعليقات)')}${opt('learning', 'التعلّم (التقدم، طلب الشهادات، التقييمات)')}${opt('payments', 'المدفوعات (الطلبات والفواتير)')}${opt('tam', 'بوابة تم (البيانات والهوية)')}
+    <div class="f" style="margin-top:10px"><label>السبب (يظهر للمستخدم في الموقع وفي الإيميل)</label><textarea id="rsReason" rows="3" maxlength="300">${esc(d.on ? d.reason || '' : '')}</textarea></div>
+    <div class="f"><label>ينتهي في (اختياري، يُرفع تلقائيًا بعده)</label><input id="rsUntil" type="date"></div>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="btn p" data-act="restrictSave" data-id="${esc(uid)}">تطبيق التقييد وإرسال الإيميل</button><button class="btn" data-act="cardClose">إلغاء</button></div></div>`;
+    document.body.appendChild(ov);
+  },
+  async restrictSave(el) {
+    const uid = el.dataset.id, OK = ['all', 'learning', 'payments', 'tam'], NM = { all: 'كل شيء', learning: 'التعلّم', payments: 'المدفوعات', tam: 'بوابة تم' };
+    const scopes = [...document.querySelectorAll('#cardOv input[name=rs]:checked')].map(x => x.value).filter(v => OK.includes(v));
+    const reason = String(document.getElementById('rsReason').value || '').replace(/\s+/g, ' ').trim().slice(0, 300), ud = document.getElementById('rsUntil').value;
+    if (!scopes.length) return toast('اختر ما الذي سيُمنع');
+    if (!reason) return toast('اكتب السبب');
+    let until = null; if (ud) { const dt = new Date(ud + 'T23:59:59'); if (isNaN(dt.getTime()) || dt.getTime() < Date.now()) return toast('تاريخ الانتهاء غير صالح'); until = firebase.firestore.Timestamp.fromDate(dt); }
+    await db.collection('restrictions').doc(uid).set({ on: true, uid, scopes: scopes.includes('all') ? ['all'] : scopes, reason, until, by: (auth.currentUser && auth.currentUser.email) || '', at: now() });
+    ACT.cardClose();
+    const txt = reason + ' | النطاق: ' + scopes.map(s => NM[s]).join('، ') + (ud ? ' | حتى ' + ud : '');
+    const m = await ACT.tamMail(uid, 'restrict', txt); toast(m ? 'تم التقييد وإرسال الإيميل' : 'تم التقييد (تعذر إرسال الإيميل)');
+    if (ST.tab === 'restrict') VIEWS.restrict();
+  },
+  async unrestrict(el) {
+    const uid = el.dataset.id; if (!confirm('رفع التقييد عن هذا المستخدم؟')) return;
+    await db.collection('restrictions').doc(uid).update({ on: false, liftedAt: now(), liftedBy: (auth.currentUser && auth.currentUser.email) || '' });
+    const m = await ACT.tamMail(uid, 'unrestrict', ''); toast(m ? 'تم رفع التقييد وإرسال الإيميل' : 'تم رفع التقييد (تعذر إرسال الإيميل)');
+    if (ST.tab === 'restrict') VIEWS.restrict();
   },
   async tamMail(uid, kind, reason) { try { const tk = await auth.currentUser.getIdToken(); const r = await fetch('https://sarmad-bot.khaledahmedelbrbary80.workers.dev/receipt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: tk, kind, uid, reason: reason || '' }) }); const j = await r.json().catch(() => ({})); return !!(j && j.ok); } catch (e) { return false; } },
   async tamReview(el) { const uid = el.dataset.id; const ok = await ACT.tamMail(uid, 'tam_review'); toast(ok ? 'تم إرسال إيميل قيد المراجعة' : 'تعذر إرسال الإيميل'); },
