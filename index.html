@@ -1122,5 +1122,27 @@ var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){
 new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
 })();
 </script>
+<script id="tam-admin-pack13">
+(function(){
+'use strict';
+/* Tam admin pack 13: top buyers popup (top 10 by confirmed total, with order count and last order). Read-only, uses orders already loaded plus one users read when opened. Needs admin pack 3 (#tpa-tools, modal styles). */
+function qs(s,r){return (r||document).querySelector(s)}
+function nf(n){return Number(n||0).toLocaleString('ar-EG')}
+function ms(v){return v&&v.toMillis?v.toMillis():typeof v==='number'?v:0}
+async function open(){
+  var g={};(ST.cache.orders||[]).forEach(function(o){if(o.status!=='paid'||!o.userId)return;var r=g[o.userId]||(g[o.userId]={id:o.userId,n:0,sum:0,last:0});r.n++;r.sum+=+o.amount||0;var t=ms(o.paidAt)||ms(o.at);if(t>r.last)r.last=t});
+  var top=Object.keys(g).map(function(k){return g[k]}).sort(function(a,b){return b.sum-a.sum||b.n-a.n}).slice(0,10);
+  var um={};try{var s=await db.collection('users').get();s.forEach(function(d){um[d.id]=d.data()})}catch(e){}
+  var old=qs('.tpa-back');if(old)old.remove();var b=document.createElement('div');b.className='tpa-back';b.id='tp13-box';
+  b.innerHTML='<div class="tpa-box" role="dialog" aria-modal="true"><h2 style="margin-top:0">أفضل المشترين (حسب المؤكد)</h2>'
+  +(top.length?top.map(function(r,i){var u=um[r.id]||{};return '<div class="tpa-ent"><b>'+nf(i+1)+'. '+esc(u.name||'—')+'</b> <span class="muted mono">'+esc(u.email||'')+'</span><br><span class="muted">'+nf(r.sum)+' ج.م · '+nf(r.n)+' طلب · آخر دفعة '+new Date(r.last).toLocaleDateString('ar-EG',{year:'numeric',month:'short',day:'numeric'})+'</span></div>'}).join(''):'<p class="muted">لا توجد مدفوعات مؤكدة بعد.</p>')
+  +'<div class="row" style="margin-top:10px"><button class="btn" id="tp13-x" type="button">إغلاق</button></div></div>';
+  b.addEventListener('mousedown',function(e){if(e.target===b)b.remove()});document.body.appendChild(b);qs('#tp13-x',b).onclick=function(){b.remove()};
+}
+function decorate(){var tools=qs('#tpa-tools');if(!tools||tools.dataset.tp13)return;tools.dataset.tp13='1';var b=document.createElement('button');b.type='button';b.className='btn s';b.id='tp13-top';b.textContent='أفضل المشترين';b.onclick=open;tools.appendChild(b)}
+var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){}busy=false}
+new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
+})();
+</script>
 </body>
 </html>
