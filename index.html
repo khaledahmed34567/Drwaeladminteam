@@ -1018,5 +1018,25 @@ var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){
 new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
 })();
 </script>
+<script id="tam-admin-pack6">
+(function(){
+'use strict';
+/* Tam admin pack 6: flag orders that share the same https receipt image. Read-only, uses loaded orders only. */
+function qs(s,r){return (r||document).querySelector(s)}
+function nf(n){return Number(n||0).toLocaleString('ar-EG')}
+function key(o){var u=String(o.receipt||'').trim();if(!/^https:\/\//i.test(u))return '';return u.split('#')[0].split('?')[0].toLowerCase()}
+function groups(){var m={};(ST.cache.orders||[]).forEach(function(o){var k=key(o);if(k)(m[k]=m[k]||[]).push(o)});var dup={};Object.keys(m).forEach(function(k){if(m[k].length>1)m[k].forEach(function(o){dup[o.id]=m[k].map(function(x){return x.ref||x.id}).filter(function(r){return r!==(o.ref||o.id)})})});return dup}
+function decorate(){
+  var tools=qs('#tpa-tools');if(!tools||tools.dataset.tp6)return;tools.dataset.tp6='1';
+  var dup=groups(),rows=[].slice.call(document.querySelectorAll('tr[data-oid]')),n=0;
+  rows.forEach(function(tr){var d=dup[tr.dataset.oid];if(!d)return;n++;tr.dataset.dup='1';var t=document.createElement('span');t.className='tag bad tp6-dup';t.dataset.dupTag='1';t.textContent='إيصال مكرر';t.title='نفس صورة الإيصال في: '+d.join('، ');tr.cells[tr.cells.length-2].appendChild(t)});
+  var b=document.createElement('button');b.type='button';b.className='btn s';b.id='tp6-dup';b.setAttribute('aria-pressed','false');b.textContent='إيصالات مكررة ('+nf(n)+')';
+  b.onclick=function(){var on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on?'true':'false');b.classList.toggle('p',on);var q=qs('#tpa-q');if(q)q.dispatchEvent(new Event('input'));if(on)rows.forEach(function(tr){if(!tr.dataset.dup)tr.hidden=true});if(on&&!n)toast('لا توجد إيصالات مكررة')};
+  tools.appendChild(b);
+}
+var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){}busy=false}
+new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
+})();
+</script>
 </body>
 </html>
