@@ -883,5 +883,75 @@ const ACT = {
 function mv(a, i, d) { const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; }
 document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && ACT[el.dataset.act]) { e.preventDefault(); Promise.resolve(ACT[el.dataset.act](el)).catch(x => { console.error(x); toast('حدث خطأ: ' + (x.code || x.message)); }); } });
 </script>
+<script id="tam-admin-pack3">
+(function(){
+'use strict';
+/* Tam admin pack 3: order stats, search, filtered CSV, overdue flag, internal notes and audit log (collection orderlog, admin-only). Additive. */
+var LOGOK=true;
+function qs(s,r){return (r||document).querySelector(s)}
+function nf(n){return (+n||0).toLocaleString('ar-EG')}
+var STL={paid:'مؤكد',pending:'ينتظر',rejected:'مرفوض'};
+var st=document.createElement('style');st.id='tpa-css';
+st.textContent='.tpa-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}.tpa-sum .card{margin:0;padding:12px}.tpa-sum b{display:block;font-size:1.2rem}.tpa-bars{display:flex;gap:6px;align-items:flex-end;height:70px;margin-top:6px}.tpa-bars i{flex:1;background:var(--accent,#299472);border-radius:4px 4px 0 0;min-height:2px;position:relative}.tpa-bars span{font-size:.65rem;position:absolute;bottom:-16px;inset-inline:0;text-align:center;color:var(--muted)}'
++'.tpa-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.tpa-tools input[type=search]{flex:1;min-width:160px;padding:.55em .8em}'
++'.tpa-back{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:60;display:grid;place-items:center;padding:14px}.tpa-box{background:var(--card,var(--bg,#fff));color:var(--fg);border-radius:16px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:18px}.tpa-box textarea{width:100%;min-height:80px;box-sizing:border-box}.tpa-ent{padding:8px 0;border-bottom:1px solid var(--line,#ddd)}.tpa-late{margin-inline-start:6px}';
+document.head.appendChild(st);
+function ent(x){var d=x.at&&x.at.toMillis?new Date(x.at.toMillis()).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'}):'';
+  var what=x.kind==='note'?'<b>ملاحظة:</b> '+esc(x.text):'<b>الحالة:</b> '+esc(STL[x.from]||x.from||'—')+' ← '+esc(STL[x.to]||x.to);
+  return '<div class="tpa-ent">'+what+'<br><span class="muted">'+esc(x.by||'')+' · '+d+(x.ref?' · <span class="mono">'+esc(x.ref)+'</span>':'')+'</span></div>'}
+function box(h){var old=qs('.tpa-back');if(old)old.remove();var b=document.createElement('div');b.className='tpa-back';b.innerHTML='<div class="tpa-box" role="dialog" aria-modal="true">'+h+'</div>';b.addEventListener('mousedown',function(e){if(e.target===b)b.remove()});document.body.appendChild(b);return b}
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){var b=qs('.tpa-back');if(b)b.remove()}});
+function ordById(id){return (ST.cache.orders||[]).filter(function(x){return x.id===id})[0]}
+function sortAt(a){return a.sort(function(x,y){return ms(y.at)-ms(x.at)})}
+async function openLog(id){
+  var o=ordById(id)||{ref:'',id:id},b=box('<h2 style="margin-top:0">سجل الطلب <span class="mono">'+esc(o.ref)+'</span></h2><div id="tpa-list" class="muted">جارٍ التحميل…</div><h3>إضافة ملاحظة داخلية</h3><textarea id="tpa-note" maxlength="500" aria-label="ملاحظة داخلية" placeholder="ملاحظة للأدمن فقط، لا تظهر للعميل"></textarea><div class="row" style="margin-top:8px"><button class="btn p" id="tpa-save">حفظ الملاحظة</button><button class="btn" id="tpa-close">إغلاق</button></div><div class="err" id="tpa-err"></div>');
+  qs('#tpa-close',b).onclick=function(){b.remove()};
+  async function load(){var l=qs('#tpa-list',b);try{var s=await db.collection('orderlog').where('orderId','==',id).get(),a=[];s.forEach(function(d){a.push(Object.assign({},d.data(),{id:d.id}))});sortAt(a);l.className='';l.innerHTML=a.length?a.map(ent).join(''):'<span class="muted">لا يوجد سجل لهذا الطلب بعد.</span>'}catch(e){LOGOK=false;l.className='err';l.textContent='تعذر قراءة السجل. تأكد من نشر قواعد orderlog.'}}
+  qs('#tpa-save',b).onclick=async function(){var t=qs('#tpa-note',b).value.trim().slice(0,500),er=qs('#tpa-err',b);if(!t){er.textContent='اكتب الملاحظة أولًا.';return}er.textContent='';try{await db.collection('orderlog').add({orderId:id,ref:o.ref||'',kind:'note',text:t,by:(auth.currentUser||{}).email||'',at:now()});qs('#tpa-note',b).value='';toast('تم حفظ الملاحظة');load()}catch(e){er.textContent='تعذر الحفظ. تأكد من نشر قواعد orderlog.'}};
+  load();
+}
+async function openAudit(){
+  var b=box('<h2 style="margin-top:0">سجل التدقيق (آخر 50)</h2><div id="tpa-list" class="muted">جارٍ التحميل…</div><div class="row" style="margin-top:8px"><button class="btn" id="tpa-close">إغلاق</button></div>');
+  qs('#tpa-close',b).onclick=function(){b.remove()};var l=qs('#tpa-list',b);
+  try{var s=await db.collection('orderlog').orderBy('at','desc').limit(50).get(),a=[];s.forEach(function(d){a.push(d.data())});l.className='';l.innerHTML=a.length?a.map(ent).join(''):'<span class="muted">لا يوجد سجل بعد.</span>'}catch(e){l.className='err';l.textContent='تعذر قراءة السجل. تأكد من نشر قواعد orderlog.'}
+}
+function csvOut(rows){
+  var q=function(v){v=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  var head=['المرجع','المستخدم','البريد','الهاتف','البند','المبلغ','التاريخ','الحالة'],body=rows.map(function(tr){var c=tr.cells,u=c[1],sp=u.querySelectorAll('.muted');return [c[0].textContent.trim(),(u.childNodes[0]||{}).textContent||'',sp[0]?sp[0].textContent:'',sp[1]?sp[1].textContent:'',c[2].childNodes[0]?c[2].childNodes[0].textContent:'',tr.dataset.amt,c[4].textContent.trim(),c[6].textContent.trim()]});
+  var blob=new Blob(['\ufeff'+[head].concat(body).map(function(r){return r.map(q).join(',')}).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='orders-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
+}
+function stats(){
+  var o=ST.cache.orders||[],c={paid:0,pending:0,rejected:0},sum={paid:0,pending:0},d0=new Date();d0.setHours(0,0,0,0);var t0=d0.getTime(),today=0,todayPaid=0,days=[];
+  for(var i=6;i>=0;i--){days.push({t:t0-i*864e5,v:0})}
+  o.forEach(function(x){var s=x.status==='paid'?'paid':x.status==='rejected'?'rejected':'pending';c[s]++;if(s!=='rejected')sum[s]+=(+x.amount||0);var t=ms(x.at);if(t>=t0)today++;var pt=ms(x.paidAt)||t;if(s==='paid'){if(pt>=t0)todayPaid+=(+x.amount||0);days.forEach(function(d){if(pt>=d.t&&pt<d.t+864e5)d.v+=(+x.amount||0)})}});
+  var mx=Math.max.apply(null,days.map(function(d){return d.v}).concat([1]));
+  return '<div class="tpa-sum" id="tpa-sum"><div class="card"><span class="muted">مؤكدة</span><b>'+nf(c.paid)+'</b><span class="muted">'+nf(sum.paid)+' ج.م</span></div><div class="card"><span class="muted">تنتظر التأكيد</span><b>'+nf(c.pending)+'</b><span class="muted">'+nf(sum.pending)+' ج.م</span></div><div class="card"><span class="muted">مرفوضة</span><b>'+nf(c.rejected)+'</b></div><div class="card"><span class="muted">طلبات اليوم</span><b>'+nf(today)+'</b><span class="muted">مؤكد اليوم: '+nf(todayPaid)+' ج.م</span></div>'
+  +'<div class="card" style="grid-column:1/-1"><span class="muted">المؤكد آخر 7 أيام (ج.م)</span><div class="tpa-bars" role="img" aria-label="المبالغ المؤكدة آخر 7 أيام">'+days.map(function(d){return '<i title="'+nf(d.v)+'" style="height:'+Math.max(3,d.v*100/mx)+'%"><span>'+new Date(d.t).toLocaleDateString('ar-EG',{day:'numeric'})+'</span></i>'}).join('')+'</div><div style="height:16px"></div></div></div>';
+}
+function decorate(tb){
+  if(tb.dataset.tpa)return;tb.dataset.tpa='1';var card=tb.closest('.card')||tb,rows=[].slice.call(tb.tBodies[0].rows).filter(function(r){return r.querySelector('[data-id]')});
+  card.insertAdjacentHTML('beforebegin',stats()+'<div class="tpa-tools" id="tpa-tools"><input type="search" id="tpa-q" aria-label="بحث في الطلبات" placeholder="ابحث: مرجع، اسم، بريد، هاتف، بند"><button class="btn s" id="tpa-csv" type="button">تصدير CSV للنتائج</button><button class="btn s" id="tpa-audit" type="button">سجل التدقيق</button><span class="muted" id="tpa-cnt"></span></div>');
+  var now0=Date.now();
+  rows.forEach(function(tr){
+    var id=tr.querySelector('[data-id]').dataset.id,o=ordById(id)||{};tr.dataset.oid=id;tr.dataset.amt=+o.amount||0;
+    var last=tr.cells[tr.cells.length-1].querySelector('.row')||tr.cells[tr.cells.length-1],b=document.createElement('button');b.type='button';b.className='btn s';b.textContent='سجل وملاحظات';b.onclick=function(){openLog(id)};last.appendChild(b);
+    if(o.status==='pending'&&ms(o.at)&&now0-ms(o.at)>864e5){var tg=document.createElement('span');tg.className='tag bad tpa-late';tg.textContent='متأخر +24 ساعة';tg.dataset.late='1';tr.cells[tr.cells.length-2].appendChild(tg)}
+  });
+  function apply(){var q=qs('#tpa-q').value.trim().toLowerCase(),n=0;rows.forEach(function(tr){var hit=!q||tr.textContent.toLowerCase().indexOf(q)>-1;tr.hidden=!hit;if(hit)n++});qs('#tpa-cnt').textContent=q?nf(n)+' نتيجة':''}
+  qs('#tpa-q').addEventListener('input',apply);
+  qs('#tpa-csv').onclick=function(){var v=rows.filter(function(r){return !r.hidden});if(!v.length)return toast('لا توجد نتائج للتصدير');csvOut(v)};
+  qs('#tpa-audit').onclick=openAudit;
+}
+var wrapped=ACT.ostat;
+ACT.ostat=async function(el){
+  var id=el.dataset.id,v=el.dataset.v,o=ordById(id),from=o&&o.status;
+  await wrapped.call(ACT,el);
+  try{var s=await db.collection('orders').doc(id).get();if(s.exists&&s.data().status===v&&from!==v)await db.collection('orderlog').add({orderId:id,ref:(o&&o.ref)||'',kind:'status',from:from||'',to:v,by:(auth.currentUser||{}).email||'',at:now()})}catch(e){}
+};
+var busy2=false;
+function scan(){if(busy2)return;busy2=true;try{var m=qs('#main');if(m){var tb=m.querySelectorAll('table');[].forEach.call(tb,function(x){var h=x.querySelectorAll('th');if(h.length>=8&&h[0].textContent.trim()==='المرجع'&&h[1].textContent.trim()==='المستخدم'&&x.tBodies[0])decorate(x)})}}catch(e){}busy2=false}
+new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body>
 </html>
