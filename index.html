@@ -1092,5 +1092,35 @@ var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){
 new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
 })();
 </script>
+<script id="tam-admin-pack11">
+(function(){
+'use strict';
+/* Tam admin pack 11: buyer profile popup per order row (contact, all orders, totals, last order). Read-only: orders from ST.cache.orders, the buyer doc is read once on open (admin already reads users). Needs admin pack 3 (modal styles, #tpa-tools). */
+function qs(s,r){return (r||document).querySelector(s)}
+function nf(n){return Number(n||0).toLocaleString('ar-EG')}
+function ms(v){return v&&v.toMillis?v.toMillis():typeof v==='number'?v:0}
+function ttl(o){return typeof o.title==='object'?(o.title.ar||''):(o.title||'')}
+function dt(t){return t?new Date(t).toLocaleDateString('ar-EG',{year:'numeric',month:'short',day:'numeric'}):'-'}
+var STT={paid:'مؤكد',rejected:'مرفوض',pending:'قيد التأكيد'};
+async function open(uid){
+  var u=(ST.cache.users||[]).filter(function(x){return x.id===uid})[0];if(!u){try{var sn=await db.collection('users').doc(uid).get();u=sn.exists?sn.data():{}}catch(e){u={}}}
+  var os=(ST.cache.orders||[]).filter(function(o){return o.userId===uid}).sort(function(a,b){return ms(b.at)-ms(a.at)});
+  var paid=os.filter(function(o){return o.status==='paid'}),sum=paid.reduce(function(s,o){return s+(+o.amount||0)},0),pend=os.filter(function(o){return o.status==='pending'}).length,rej=os.filter(function(o){return o.status==='rejected'}).length;
+  var old=qs('.tpa-back');if(old)old.remove();var b=document.createElement('div');b.className='tpa-back';b.id='tp11-box';
+  b.innerHTML='<div class="tpa-box" role="dialog" aria-modal="true"><h2 style="margin-top:0">'+esc(u.name||'—')+'</h2><p class="muted mono" style="margin:0">'+esc(u.email||'')+'<br>'+esc(u.phone||'')+'</p>'
+  +'<div class="tpa-sum" style="margin-top:12px"><div class="card"><span class="muted">إجمالي المدفوع</span><b>'+nf(sum)+' ج.م</b></div><div class="card"><span class="muted">طلبات مؤكدة</span><b>'+nf(paid.length)+'</b></div><div class="card"><span class="muted">قيد التأكيد</span><b>'+nf(pend)+'</b></div><div class="card"><span class="muted">مرفوضة</span><b>'+nf(rej)+'</b></div></div>'
+  +'<p class="muted">آخر طلب: <b>'+dt(os.length?ms(os[0].at):0)+'</b> · أول طلب: <b>'+dt(os.length?ms(os[os.length-1].at):0)+'</b></p>'
+  +(os.length?os.map(function(o){return '<div class="tpa-ent"><span class="mono">'+esc(o.ref||'')+'</span> · '+esc(ttl(o))+'<br><span class="muted">'+nf(o.amount)+' ج.م · '+(STT[o.status]||esc(o.status||''))+' · '+dt(ms(o.at))+'</span></div>'}).join(''):'<p class="muted">لا توجد طلبات.</p>')
+  +'<div class="row" style="margin-top:10px"><button class="btn" id="tp11-x" type="button">إغلاق</button></div></div>';
+  b.addEventListener('mousedown',function(e){if(e.target===b)b.remove()});document.body.appendChild(b);qs('#tp11-x',b).onclick=function(){b.remove()};
+}
+function decorate(){
+  var tools=qs('#tpa-tools');if(!tools||tools.dataset.tp11)return;tools.dataset.tp11='1';
+  [].forEach.call(document.querySelectorAll('tr[data-oid]'),function(tr){var o=(ST.cache.orders||[]).filter(function(x){return x.id===tr.dataset.oid})[0];if(!o||!o.userId)return;var last=tr.cells[tr.cells.length-1].querySelector('.row')||tr.cells[tr.cells.length-1],b=document.createElement('button');b.type='button';b.className='btn s tp11-btn';b.textContent='ملف المشتري';b.onclick=function(){open(o.userId)};last.appendChild(b)});
+}
+var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){}busy=false}
+new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
+})();
+</script>
 </body>
 </html>
