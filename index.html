@@ -1070,5 +1070,27 @@ var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){
 new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
 })();
 </script>
+<script id="tam-admin-pack10">
+(function(){
+'use strict';
+/* Tam admin pack 10: CSV report of confirmed revenue per day and coupon (count, discounts, net). Read-only, uses the orders already loaded. Needs admin pack 3. */
+function qs(s,r){return (r||document).querySelector(s)}
+function ms(v){return v&&v.toMillis?v.toMillis():typeof v==='number'?v:0}
+function q(v){v=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}
+function day(t){var d=new Date(t),m=d.getMonth()+1,x=d.getDate();return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(x<10?'0':'')+x}
+function report(){
+  var g={};(ST.cache.orders||[]).forEach(function(o){if(o.status!=='paid')return;var t=ms(o.paidAt)||ms(o.at);if(!t)return;var c=String(o.coupon||'').trim()||'-',k=day(t)+'|'+c,r=g[k]||(g[k]={d:day(t),c:c,n:0,disc:0,net:0});r.n++;r.disc+=+o.discount||0;r.net+=+o.amount||0});
+  var rows=Object.keys(g).map(function(k){return g[k]}).sort(function(a,b){return a.d<b.d?1:a.d>b.d?-1:a.c<b.c?-1:1});
+  if(!rows.length)return toast('لا توجد مدفوعات مؤكدة للتقرير');
+  var head=['التاريخ','الكوبون','عدد الطلبات المؤكدة','إجمالي الخصم','صافي الإيراد'],tn=0,td=0,tt=0;
+  var body=rows.map(function(r){tn+=r.n;td+=r.disc;tt+=r.net;return [r.d,r.c==='-'?'بدون كوبون':r.c,r.n,r.disc,r.net]});
+  body.push(['الإجمالي','',tn,td,tt]);
+  var blob=new Blob(['\ufeff'+[head].concat(body).map(function(r){return r.map(q).join(',')}).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='revenue-by-coupon-'+day(Date.now())+'.csv';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
+}
+function decorate(){var tools=qs('#tpa-tools');if(!tools||tools.dataset.tp10)return;tools.dataset.tp10='1';var b=document.createElement('button');b.type='button';b.className='btn s';b.id='tp10-rep';b.textContent='تقرير الإيراد حسب الكوبون';b.onclick=report;tools.appendChild(b)}
+var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){}busy=false}
+new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
+})();
+</script>
 </body>
 </html>
