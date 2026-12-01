@@ -997,5 +997,26 @@ var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){
 new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
 })();
 </script>
+<script id="tam-admin-pack5">
+(function(){
+'use strict';
+/* Tam admin pack 5: CSV of the current results with receipt links, coupon and reply columns. Needs admin pack 3. Read-only. */
+function qs(s,r){return (r||document).querySelector(s)}
+function ordById(id){return (ST.cache.orders||[]).filter(function(x){return x.id===id})[0]}
+function q(v){v=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}
+function link(u){return /^https:\/\//i.test(u||'')?u:''}
+function out(){
+  var rows=[].slice.call(document.querySelectorAll('tr[data-oid]')).filter(function(r){return !r.hidden});
+  if(!rows.length)return toast('لا توجد نتائج للتصدير');
+  var head=['المرجع','المستخدم','البريد','الهاتف','البند','المبلغ','الكوبون','الخصم','التاريخ','الحالة','رابط الإيصال','رد للعميل'];
+  var body=rows.map(function(tr){var o=ordById(tr.dataset.oid)||{},c=tr.cells,sp=c[1].querySelectorAll('.muted');
+    return [o.ref||c[0].textContent.trim(),(c[1].childNodes[0]||{}).textContent||'',sp[0]?sp[0].textContent:'',sp[1]?sp[1].textContent:'',typeof o.title==='object'?(o.title.ar||''):o.title,o.amount,o.coupon||'',o.discount||0,c[4].textContent.trim(),c[6].textContent.trim(),link(o.receipt),typeof o.adminReply==='string'?o.adminReply:'']});
+  var blob=new Blob(['\ufeff'+[head].concat(body).map(function(r){return r.map(q).join(',')}).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='orders-with-receipts-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
+}
+function decorate(){var tools=qs('#tpa-tools');if(!tools||tools.dataset.tp5)return;tools.dataset.tp5='1';var b=document.createElement('button');b.type='button';b.className='btn s';b.id='tp5-csv';b.textContent='تصدير CSV مع روابط الإيصالات';b.onclick=out;var c=qs('#tpa-csv');if(c)c.insertAdjacentElement('afterend',b);else tools.appendChild(b)}
+var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){}busy=false}
+new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
+})();
+</script>
 </body>
 </html>
