@@ -953,5 +953,49 @@ function scan(){if(busy2)return;busy2=true;try{var m=qs('#main');if(m){var tb=m.
 new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
+<script id="tam-admin-pack4">
+(function(){
+'use strict';
+/* Tam admin pack 4: review queue (pending over 24h, oldest first) and a reply to the buyer saved on the order (orders.adminReply, shown to that buyer only). Needs admin pack 3. No rules change: admin already updates orders. */
+function qs(s,r){return (r||document).querySelector(s)}
+function nf(n){return (+n||0).toLocaleString('ar-EG')}
+function ordById(id){return (ST.cache.orders||[]).filter(function(x){return x.id===id})[0]}
+function late(o){return o&&o.status==='pending'&&ms(o.at)&&Date.now()-ms(o.at)>864e5}
+function box(h){var old=qs('.tpa-back');if(old)old.remove();var b=document.createElement('div');b.className='tpa-back';b.innerHTML='<div class="tpa-box" role="dialog" aria-modal="true">'+h+'</div>';b.addEventListener('mousedown',function(e){if(e.target===b)b.remove()});document.body.appendChild(b);return b}
+function buyer(o){var a=(ST.cache.orders||[]).filter(function(x){return x.userId===o.userId}),p=0,w=0,pc=0,wc=0;a.forEach(function(x){if(x.status==='paid'){p+=+x.amount||0;pc++}else if(x.status!=='rejected'){w+=+x.amount||0;wc++}});return 'إجمالي طلبات هذا العميل: '+nf(a.length)+' · مؤكد '+nf(pc)+' ('+nf(p)+' ج.م) · ينتظر '+nf(wc)+' ('+nf(w)+' ج.م)'}
+async function openReply(id){
+  var o=ordById(id);if(!o)return;
+  var b=box('<h2 style="margin-top:0">رد للعميل على الطلب <span class="mono">'+esc(o.ref)+'</span></h2><p class="muted" id="tpr-sum"></p><p class="muted">هذا الرد يظهر لهذا العميل فقط في تتبع طلبه.</p><textarea id="tpr-t" maxlength="500" aria-label="الرد للعميل"></textarea><div class="row" style="margin-top:8px"><button class="btn p" id="tpr-save">حفظ الرد</button><button class="btn" id="tpr-close">إغلاق</button></div><div class="err" id="tpr-err"></div>');
+  qs('#tpr-sum',b).textContent=buyer(o);qs('#tpr-t',b).value=typeof o.adminReply==='string'?o.adminReply:'';
+  qs('#tpr-close',b).onclick=function(){b.remove()};
+  qs('#tpr-save',b).onclick=async function(){
+    var tx=qs('#tpr-t',b).value.trim().slice(0,500),er=qs('#tpr-err',b);er.textContent='';
+    try{await db.collection('orders').doc(id).update({adminReply:tx,adminReplyAt:tx?now():null});}catch(e){er.textContent='تعذر حفظ الرد.';return}
+    o.adminReply=tx;
+    try{await db.collection('orderlog').add({orderId:id,ref:o.ref||'',kind:'note',text:tx?'رد للعميل: '+tx:'تم حذف الرد للعميل',by:(auth.currentUser||{}).email||'',at:now()})}catch(e){}
+    toast(tx?'تم حفظ الرد':'تم حذف الرد');b.remove();mark();
+  };
+}
+var QON=false;
+function mark(){
+  var tb=qs('#tpa-tools');if(!tb)return;var rows=[].slice.call(document.querySelectorAll('tr[data-oid]'));
+  rows.forEach(function(tr){var o=ordById(tr.dataset.oid);if(!o)return;var has=typeof o.adminReply==='string'&&o.adminReply.trim(),t=tr.querySelector('[data-rep]');
+    if(has&&!t){var s=document.createElement('span');s.className='tag ok';s.dataset.rep='1';s.textContent='تم الرد';tr.cells[tr.cells.length-2].appendChild(s)}else if(!has&&t)t.remove()});
+}
+function decorate(){
+  var tools=qs('#tpa-tools');if(!tools||tools.dataset.tp4)return;tools.dataset.tp4='1';
+  var rows=[].slice.call(document.querySelectorAll('tr[data-oid]')),tbody=rows[0]&&rows[0].parentNode,orig=rows.slice();
+  var n=rows.filter(function(r){return late(ordById(r.dataset.oid))}).length;
+  var q=document.createElement('button');q.type='button';q.className='btn s';q.id='tpr-q';q.setAttribute('aria-pressed','false');q.textContent='قائمة المراجعة المتأخرة ('+nf(n)+')';tools.insertBefore(q,tools.firstChild);
+  q.onclick=function(){QON=!QON;q.setAttribute('aria-pressed',QON);q.classList.toggle('p',QON);
+    if(QON){var l=rows.filter(function(r){return late(ordById(r.dataset.oid))}).sort(function(a,b){return ms(ordById(a.dataset.oid).at)-ms(ordById(b.dataset.oid).at)});rows.forEach(function(r){r.hidden=l.indexOf(r)<0});l.slice().reverse().forEach(function(r){tbody.insertBefore(r,tbody.firstChild)})}
+    else{orig.forEach(function(r){tbody.appendChild(r);r.hidden=false})}};
+  rows.forEach(function(tr){var id=tr.dataset.oid,last=tr.cells[tr.cells.length-1].querySelector('.row')||tr.cells[tr.cells.length-1],b=document.createElement('button');b.type='button';b.className='btn s';b.textContent='رد للعميل';b.onclick=function(){openReply(id)};last.appendChild(b)});
+  mark();
+}
+var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){}busy=false}
+new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
+})();
+</script>
 </body>
 </html>
