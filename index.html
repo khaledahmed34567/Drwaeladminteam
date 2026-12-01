@@ -312,7 +312,7 @@ const VIEWS = {
     const list = rows.filter(x => (f === 'all' || (x.p.status || 'submitted') === f) && (!q || [x.p.name, x.u.email, x.u.phone, x.p.phone, x.p.city].join(' ').toLowerCase().includes(q)));
     const cnt = k => rows.filter(x => (x.p.status || 'submitted') === k).length;
     const chip = (k, n) => `<button class="btn s ${f === k ? 'p' : ''}" data-act="tamFilter" data-v="${k}">${n}${k === 'all' ? ' (' + rows.length + ')' : ' (' + cnt(k) + ')'}</button>`;
-    main(`<h1>بوابة تم (${rows.length})</h1><p class="muted">صور البطاقة لا تظهر هنا. تُفتح فقط من زر «فتح» داخل نافذة مؤمّنة.</p><div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0">${chip('all', 'الكل')}${chip('submitted', 'جديد')}${chip('review', 'قيد المراجعة')}${chip('approved', 'موثّق')}${chip('rejected', 'مرفوض')}</div>
+    main(`<h1>بوابة تم (${rows.length})</h1><button class="btn s" data-act="tamAudit">فحص اتساق قرارات تم (قراءة فقط)</button><p class="muted">صور البطاقة لا تظهر هنا. تُفتح فقط من زر «فتح» داخل نافذة مؤمّنة.</p><div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0">${chip('all', 'الكل')}${chip('submitted', 'جديد')}${chip('review', 'قيد المراجعة')}${chip('approved', 'موثّق')}${chip('rejected', 'مرفوض')}</div>
     <div class="card tw"><table><thead><tr><th>الاسم</th><th>الإيميل / الموبايل</th><th>المدينة</th><th>أُرسل في</th><th>البطاقة</th><th>الحالة</th><th></th></tr></thead><tbody>${list.map(x => { const [k, n] = lab[x.p.status || 'submitted'] || ['', esc(x.p.status)]; return `<tr><td>${esc(x.p.name || x.u.name)}</td><td class="mono" dir="ltr">${esc(x.u.email || '')}<br>${esc(x.p.phone || x.u.phone || '')}</td><td>${esc(x.p.city || '')}</td><td>${fdate(x.p.submitted)}</td><td>${x.p.idFront || x.p.idBack ? 'مرفوعة' : 'لا'}</td><td><span class="tag ${k}">${n}</span></td><td><button class="btn s" data-act="tamId" data-id="${esc(x.u.id)}">فتح</button> <button class="btn s" data-act="tamReview" data-id="${esc(x.u.id)}">قيد المراجعة</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">لا توجد طلبات.</td></tr>'}</tbody></table></div>`);
   },
   async learners() {
@@ -738,7 +738,7 @@ const ACT = {
     if (ST.tab === 'restrict') VIEWS.restrict();
   },
   async tamMail(uid, kind, reason) { try { const tk = await auth.currentUser.getIdToken(); const r = await fetch('https://sarmad-bot.khaledahmedelbrbary80.workers.dev/receipt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: tk, kind, uid, reason: reason || '' }) }); const j = await r.json().catch(() => ({})); return !!(j && j.ok); } catch (e) { return false; } },
-  async tamReview(el) { const uid = el.dataset.id; const ok = await ACT.tamMail(uid, 'tam_review'); toast(ok ? 'تم إرسال إيميل قيد المراجعة' : 'تعذر إرسال الإيميل'); },
+  async tamReview(el) { const uid=el.dataset.id; await db.collection('users').doc(uid).collection('tam').doc('profile').update({status:'review',reviewedAt:now(),decisionBy:auth.currentUser.uid});const ok=await ACT.tamMail(uid,'tam_review');toast(ok?'تم حفظ المراجعة وإرسال الإيميل':'تم حفظ المراجعة (تعذر إرسال الإيميل)'); },
   tamId(el) {
     return (async () => {
       const uid = el.dataset.id, base = db.collection('users').doc(uid).collection('tam'), cref = db.collection('coupons').doc('TAMKYC-' + uid);
@@ -751,10 +751,27 @@ const ACT = {
       document.body.appendChild(ov);
     })();
   },
-  async tamOk(el) { const uid = el.dataset.id; await db.collection('coupons').doc('TAMKYC-' + uid).set({ active: true, uid, kind: 'tamkyc', created: now() }); await db.collection('users').doc(uid).collection('tam').doc('profile').update({ status: 'approved' }).catch(() => {}); ACT.cardClose(); const m = await ACT.tamMail(uid, 'tam_approved'); toast(m ? 'تم التوثيق وإرسال الإيميل' : 'تم التوثيق (تعذر إرسال الإيميل)'); },
-  async tamNo(el) { const uid = el.dataset.id; const why = prompt('سبب الرفض (يظهر للعميل في الإيميل، يمكن تركه فارغًا):'); if (why === null) return; await db.collection('users').doc(uid).collection('tam').doc('profile').update({ status: 'rejected' }); await db.collection('coupons').doc('TAMKYC-' + uid).delete().catch(() => {}); ACT.cardClose(); const m = await ACT.tamMail(uid, 'tam_rejected', why.trim()); toast(m ? 'تم الرفض وإرسال الإيميل' : 'تم الرفض (تعذر إرسال الإيميل)'); },
-  async tamRevoke(el) { const uid = el.dataset.id; if (!confirm('إلغاء التوثيق؟')) return; await db.collection('coupons').doc('TAMKYC-' + uid).delete(); ACT.cardClose(); toast('تم إلغاء التوثيق'); },
-  async tamImgDel(el) { const uid = el.dataset.id; if (!confirm('حذف صور البطاقة نهائيًا؟ (البيانات النصية والتوثيق لا يتأثران)')) return; const b = db.collection('users').doc(uid).collection('tam'); await b.doc('idFront').delete().catch(() => {}); await b.doc('idBack').delete().catch(() => {}); ACT.cardClose(); toast('تم حذف صور البطاقة'); },
+  async tamAudit() {
+    const users=await colGet('users'),rows=[];let total=0,unbackedApproved=0,couponStatusMismatch=0,unknown=0,legacyDecision=0;
+    for(const u of users){const p=await db.collection('users').doc(u.id).collection('tam').doc('profile').get(),c=await db.collection('coupons').doc('TAMKYC-'+u.id).get();if(!p.exists&&!c.exists)continue;
+      total++;const d=p.exists?p.data():{},co=c.exists?c.data():{},active=co.active===true&&co.uid===u.id;
+      if(d.status==='approved'&&!active)unbackedApproved++;
+      if(['review','approved','rejected','revoked'].includes(d.status)&&!d.decisionBy)legacyDecision++;
+      if(active&&d.status!=='approved')couponStatusMismatch++;
+      if(d.status&&!['draft','submitted','review','approved','rejected','revoked'].includes(d.status))unknown++;
+    }
+    const result={total,unbackedApproved,couponStatusMismatch,unknown,legacyDecision,ready:!unbackedApproved&&!couponStatusMismatch&&!unknown&&!legacyDecision};ST.tamAudit=result;toast('فحص تم: '+JSON.stringify(result));return result;
+  },
+  async tamDecision(uid,status,reason) {
+    const p=db.collection('users').doc(uid).collection('tam').doc('profile'),c=db.collection('coupons').doc('TAMKYC-'+uid),b=db.batch();
+    b.update(p,{status,reason:reason||'',reviewedAt:now(),decisionBy:auth.currentUser.uid});
+    if(status==='approved')b.set(c,{active:true,uid,kind:'tamkyc',created:now()});else b.delete(c);
+    await b.commit();
+  },
+  async tamOk(el) {const uid=el.dataset.id;if(!confirm('توثيق هذا الحساب؟'))return;await ACT.tamDecision(uid,'approved','');ACT.cardClose();const m=await ACT.tamMail(uid,'tam_approved');toast(m?'تم التوثيق وإرسال الإيميل':'تم التوثيق (تعذر إرسال الإيميل)');},
+  async tamNo(el) {const uid=el.dataset.id,why=prompt('سبب الرفض (يظهر للعميل):');if(why===null)return;if(!why.trim())return toast('اكتب سبب الرفض');await ACT.tamDecision(uid,'rejected',why.trim().slice(0,500));ACT.cardClose();const m=await ACT.tamMail(uid,'tam_rejected',why.trim().slice(0,500));toast(m?'تم الرفض وإرسال الإيميل':'تم الرفض (تعذر إرسال الإيميل)');},
+  async tamRevoke(el) {const uid=el.dataset.id;if(!confirm('إلغاء التوثيق؟'))return;await ACT.tamDecision(uid,'revoked','تم إلغاء التوثيق. تواصل مع الدعم.');ACT.cardClose();toast('تم إلغاء التوثيق');},
+  async tamImgDel(el) {const uid=el.dataset.id;if(!confirm('حذف صور البطاقة نهائيًا؟'))return;const c=db.collection('users').doc(uid).collection('tam'),b=db.batch();b.delete(c.doc('idFront'));b.delete(c.doc('idBack'));await b.commit();ACT.cardClose();toast('تم حذف صور البطاقة');},
   cardClose() { const o = document.getElementById('cardOv'); if (o) o.remove(); },
   async cardOk(el) { const uid = el.dataset.id; await db.collection('coupons').doc('STU50-' + uid).set({ active: true, percent: 50, scope: 'all', uid, kind: 'student', created: now() }); await db.collection('users').doc(uid).collection('studentCard').doc('card').update({ status: 'approved' }).catch(() => {}); ACT.cardClose(); toast('تم تفعيل خصم الطالب 50%'); },
   async cardNo(el) { const uid = el.dataset.id; await db.collection('users').doc(uid).collection('studentCard').doc('card').update({ status: 'rejected' }); await db.collection('coupons').doc('STU50-' + uid).delete().catch(() => {}); ACT.cardClose(); toast('تم الرفض'); },
