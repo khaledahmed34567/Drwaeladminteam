@@ -1038,5 +1038,37 @@ var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){
 new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
 })();
 </script>
+<script id="tam-admin-pack7">
+(function(){
+'use strict';
+/* Tam admin pack 7: bulk confirm / reject of selected pending orders. Each order goes through the existing status action one by one (invoice, buyer email, audit entry), after a confirm dialog. Max 25 per run. */
+function qs(s,r){return (r||document).querySelector(s)}
+function nf(n){return Number(n||0).toLocaleString('ar-EG')}
+function ordById(id){return (ST.cache.orders||[]).filter(function(x){return x.id===id})[0]}
+var MAX=25;
+function decorate(){
+  var tools=qs('#tpa-tools');if(!tools||tools.dataset.tp7)return;tools.dataset.tp7='1';
+  var rows=[].slice.call(document.querySelectorAll('tr[data-oid]')).filter(function(tr){var o=ordById(tr.dataset.oid);return o&&o.status==='pending'});
+  if(!rows.length)return;
+  rows.forEach(function(tr){var c=document.createElement('input');c.type='checkbox';c.className='tp7-ck';c.dataset.id=tr.dataset.oid;c.setAttribute('aria-label','تحديد الطلب '+tr.cells[0].textContent.trim());c.style.marginInlineEnd='6px';c.onchange=upd;tr.cells[0].insertBefore(c,tr.cells[0].firstChild)});
+  var bar=document.createElement('div');bar.id='tp7-bar';bar.className='tpa-tools';bar.innerHTML='<label style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" id="tp7-all" aria-label="تحديد كل الطلبات الظاهرة المعلقة"> تحديد الظاهر</label><span class="muted" id="tp7-n">0 محدد</span><button class="btn s p" id="tp7-paid" type="button" disabled>تأكيد المحدد</button><button class="btn s" id="tp7-rej" type="button" disabled>رفض المحدد</button>';
+  tools.insertAdjacentElement('afterend',bar);
+  function sel(){return [].slice.call(document.querySelectorAll('.tp7-ck:checked')).map(function(c){return c.dataset.id})}
+  function upd(){var n=sel().length;qs('#tp7-n').textContent=nf(n)+' محدد';qs('#tp7-paid').disabled=qs('#tp7-rej').disabled=!n}
+  qs('#tp7-all').onchange=function(e){document.querySelectorAll('.tp7-ck').forEach(function(c){var tr=c.closest('tr');c.checked=e.target.checked&&!tr.hidden});upd()};
+  async function run(v){
+    var ids=sel();if(!ids.length)return;if(ids.length>MAX)return toast('الحد الأقصى '+nf(MAX)+' طلبًا في المرة');
+    var tot=ids.reduce(function(s,i){return s+(+(ordById(i)||{}).amount||0)},0);
+    if(!confirm((v==='paid'?'تأكيد دفع ':'رفض ')+ids.length+' طلب (إجمالي '+tot+' ج.م)؟ سيصل إيميل للعملاء وتُسجَّل كل عملية.'))return;
+    qs('#tp7-paid').disabled=qs('#tp7-rej').disabled=true;var ok=0;
+    for(var i=0;i<ids.length;i++){var o=ordById(ids[i]);if(!o||o.status!=='pending')continue;try{await ACT.ostat({dataset:{id:ids[i],v:v}});ok++}catch(e){}await new Promise(function(r){setTimeout(r,250)})}
+    toast('تمت معالجة '+nf(ok)+' من '+nf(ids.length));
+  }
+  qs('#tp7-paid').onclick=function(){run('paid')};qs('#tp7-rej').onclick=function(){run('rejected')};
+}
+var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){}busy=false}
+new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
+})();
+</script>
 </body>
 </html>
