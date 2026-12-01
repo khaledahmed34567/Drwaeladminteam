@@ -1144,5 +1144,74 @@ var busy=false;function scan(){if(busy)return;busy=true;try{decorate()}catch(e){
 new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
 })();
 </script>
+<script id="tam-admin-pack14">
+(function(){
+'use strict';
+/* Tam admin pack 14: fixes the pack 11 / pack 13 modal race and keeps the buyer-profile button on every order row, including rows rendered later. Replaces only the two entry points; no styling change. */
+function qs(s,r){return (r||document).querySelector(s)}
+function qsa(s,r){return [].slice.call((r||document).querySelectorAll(s))}
+function nf(n){return Number(n||0).toLocaleString('ar-EG')}
+function ms(v){return v&&v.toMillis?v.toMillis():typeof v==='number'?v:0}
+function ttl(o){return typeof o.title==='object'?(o.title.ar||''):(o.title||'')}
+function dt(t){return t?new Date(t).toLocaleDateString('ar-EG',{year:'numeric',month:'short',day:'numeric'}):'-'}
+function h(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+var STT={paid:'مؤكد',rejected:'مرفوض',pending:'قيد التأكيد'};
+var tok=0;
+function closeBtns(b){
+  var x=qs('[data-tp14-x]',b);if(x)x.onclick=function(){b.remove()};
+}
+function shell(id,title,body,extra){
+  var b=document.createElement('div');b.className='tpa-back';b.id=id;
+  b.innerHTML='<div class="tpa-box" role="dialog" aria-modal="true"><h2 style="margin-top:0">'+title+'</h2>'+body
+    +'<div class="row" style="margin-top:10px"><button class="btn" type="button" data-tp14-x>إغلاق</button></div></div>';
+  b.addEventListener('mousedown',function(e){if(e.target===b)b.remove()});
+  document.body.appendChild(b);closeBtns(b);
+  return b;
+}
+function loadLine(){return '<p class="muted" data-tp14-load>جارٍ التحميل…</p>'}
+function stale(){qsa('.tpa-back').forEach(function(e){e.remove()})}
+async function openBuyer(uid){
+  var my=++tok;stale();
+  var b=shell('tp14-buyer','جارٍ التحميل…',loadLine());
+  var u=(ST.cache.users||[]).filter(function(x){return x.id===uid})[0];
+  if(!u){try{var sn=await db.collection('users').doc(uid).get();u=sn.exists?sn.data():{}}catch(e){u={}}}
+  if(my!==tok||!b.isConnected)return;
+  var os=(ST.cache.orders||[]).filter(function(o){return o.userId===uid}).sort(function(a,b2){return ms(b2.at)-ms(a.at)});
+  var paid=os.filter(function(o){return o.status==='paid'}),sum=paid.reduce(function(s,o){return s+(+o.amount||0)},0),pend=os.filter(function(o){return o.status==='pending'}).length,rej=os.filter(function(o){return o.status==='rejected'}).length;
+  var head=qs('h2',b);if(head)head.textContent=u.name||'—';
+  b.innerHTML='<div class="tpa-box" role="dialog" aria-modal="true"><h2 style="margin-top:0">'+h(u.name||'—')+'</h2><p class="muted mono" style="margin:0">'+h(u.email||'')+'<br>'+h(u.phone||'')+'</p>'
+   +'<div class="tpa-sum" style="margin-top:12px"><div class="card"><span class="muted">إجمالي المدفوع</span><b>'+nf(sum)+' ج.م</b></div><div class="card"><span class="muted">طلبات مؤكدة</span><b>'+nf(paid.length)+'</b></div><div class="card"><span class="muted">قيد التأكيد</span><b>'+nf(pend)+'</b></div><div class="card"><span class="muted">مرفوضة</span><b>'+nf(rej)+'</b></div></div>'
+   +'<p class="muted">آخر طلب: <b>'+dt(os.length?ms(os[0].at):0)+'</b> · أول طلب: <b>'+dt(os.length?ms(os[os.length-1].at):0)+'</b></p>'
+   +(os.length?os.map(function(o){return '<div class="tpa-ent"><span class="mono">'+h(o.ref||'')+'</span> · '+h(ttl(o))+'<br><span class="muted">'+nf(o.amount)+' ج.م · '+(STT[o.status]||h(o.status||''))+' · '+dt(ms(o.at))+'</span></div>'}).join(''):'<p class="muted">لا توجد طلبات.</p>')
+   +'<div class="row" style="margin-top:10px"><button class="btn" type="button" data-tp14-x>إغلاق</button></div></div>';
+  closeBtns(b);
+}
+async function openTop(){
+  var my=++tok;stale();
+  var b=shell('tp14-top','أفضل المشترين (حسب المؤكد)',loadLine());
+  var g={};(ST.cache.orders||[]).forEach(function(o){if(o.status!=='paid'||!o.userId)return;var r=g[o.userId]||(g[o.userId]={id:o.userId,n:0,sum:0,last:0});r.n++;r.sum+=+o.amount||0;var t=ms(o.paidAt)||ms(o.at);if(t>r.last)r.last=t});
+  var top=Object.keys(g).map(function(k){return g[k]}).sort(function(a,b2){return b2.sum-a.sum||b2.n-a.n}).slice(0,10);
+  var um={};try{var s=await db.collection('users').get();s.forEach(function(d){um[d.id]=d.data()})}catch(e){}
+  if(my!==tok||!b.isConnected)return;
+  b.innerHTML='<div class="tpa-box" role="dialog" aria-modal="true"><h2 style="margin-top:0">أفضل المشترين (حسب المؤكد)</h2>'
+   +(top.length?top.map(function(r,i){var u=um[r.id]||{};return '<div class="tpa-ent"><b>'+nf(i+1)+'. '+h(u.name||'—')+'</b> <span class="muted mono">'+h(u.email||'')+'</span><br><span class="muted">'+nf(r.sum)+' ج.م · '+nf(r.n)+' طلب · آخر دفعة '+new Date(r.last).toLocaleDateString('ar-EG',{year:'numeric',month:'short',day:'numeric'})+'</span></div>'}).join(''):'<p class="muted">لا توجد مدفوعات مؤكدة بعد.</p>')
+   +'<div class="row" style="margin-top:10px"><button class="btn" type="button" data-tp14-x>إغلاق</button></div></div>';
+  closeBtns(b);
+}
+function decorateRows(){
+  qsa('tr[data-oid]').forEach(function(tr){
+    var o=(ST.cache.orders||[]).filter(function(x){return x.id===tr.dataset.oid})[0];
+    var cell=tr.cells[tr.cells.length-1];if(!cell)return;
+    var btn=tr.querySelector('.tp11-btn');
+    if(!o||!o.userId){if(btn)btn.remove();return}
+    if(!btn){var last=cell.querySelector('.row')||cell;btn=document.createElement('button');btn.type='button';btn.className='btn s tp11-btn';btn.textContent='ملف المشتري';last.appendChild(btn)}
+    btn.onclick=function(){openBuyer(o.userId)};
+  });
+  var t=document.getElementById('tp13-top');if(t)t.onclick=openTop;
+}
+var busy=false;function scan(){if(busy)return;busy=true;try{decorateRows()}catch(e){}busy=false}
+new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
+})();
+</script>
 </body>
 </html>
