@@ -68,7 +68,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
 const colGet = async n => { const s = await db.collection(n).get(), a = []; s.forEach(d => a.push({ ...d.data(), id: d.id })); return a; };
 const ST = { tab: 'dash', cache: {}, cur: null, open: new Set(), filter: 'all', q: '' };
-const TABS = [['dash', 'الرئيسية'], ['orders', 'الطلبات والمدفوعات'], ['messages', 'الرسائل والطلبات'], ['blocked', 'المحظورون'], ['users', 'المستخدمون'], ['news', 'النشرة البريدية'], ['coupons', 'أكواد الخصم'], ['paylinks', 'روابط الدفع'], ['engage', 'التفاعل والإشعارات'], ['certs', 'الشهادات'], ['files', 'الملفات المرفوعة'], ['aid', 'نساعد بعض'],['aitasks', 'مهام الذكاء الاصطناعي'],['labs', 'المعمل التفاعلي'], ['courses', 'الدورات'], ['tracks', 'المسارات'], ['posts', 'المقالات'], ['apps', 'التطبيقات'], ['tam', 'بوابة تم'], ['learners', 'المتعلمون'], ['restrict', 'القيود'], ['settings', 'الباقات والإعدادات'], ['media', 'رفع الصور']];
+const TABS = [['dash', 'الرئيسية'], ['orders', 'الطلبات والمدفوعات'], ['messages', 'الرسائل والطلبات'], ['blocked', 'المحظورون'], ['users', 'المستخدمون'], ['news', 'النشرة البريدية'], ['coupons', 'أكواد الخصم'], ['paylinks', 'روابط الدفع'], ['engage', 'التفاعل والإشعارات'], ['certs', 'الشهادات'], ['files', 'الملفات المرفوعة'], ['aid', 'نساعد بعض'],['aitasks', 'مهام الذكاء الاصطناعي'],['labs', 'المعمل التفاعلي'], ['courses', 'الدورات'], ['tracks', 'المسارات'], ['posts', 'المقالات'], ['apps', 'التطبيقات'], ['tam', 'بوابة تم'], ['learners', 'المتعلمون'], ['restrict', 'القيود'], ['settings', 'الباقات والإعدادات'], ['media', 'رفع الصور'], ['anq', 'انجدني']];
 
 /* ---------- text <-> blocks ---------- */
 function textToBlocks(t) {
@@ -345,6 +345,109 @@ const VIEWS = {
   media() {
     main(`<h1>رفع الصور</h1><div class="card"><p class="muted">ارفع صورة ثم انسخ الرابط واستخدمه في النصوص بالشكل ![وصف](الرابط). يدعم الموقع روابط https فقط.</p><button class="btn p" data-act="upload">اختيار صورة ورفعها</button><div id="ups" style="margin-top:14px;display:grid;gap:10px"></div></div>`);
   }
+};
+
+/* ---------- انجدني: أرقام انجدني المجمّعة وسجل المستخدم ---------- */
+const ANQ_API = 'https://sarmad-bot.khaledahmedelbrbary80.workers.dev/anq';
+const ANQ_FL = {
+  bt:['فصيلة الدم','Blood type'], dob:['تاريخ الميلاد','Date of birth'], gender:['النوع','Gender'], age:['العمر','Age'],
+  height:['الطول (سم)','Height (cm)'], weight:['الوزن (كجم)','Weight (kg)'],
+  h_alD:['حساسية أدوية','Drug allergies'], h_alF:['حساسية طعام','Food allergies'], h_alO:['حساسية أخرى','Other allergies'], allergies:['حساسية','Allergies'],
+  meds:['أدوية','Medications'], h_thin:['مميعات الدم','Blood thinners'],
+  h_heart:['أمراض القلب','Heart disease'], h_bp:['الضغط','Blood pressure'], h_diab:['السكر','Diabetes'], h_asthma:['الربو','Asthma'], h_epi:['الصرع','Epilepsy'],
+  h_kidney:['الكلى','Kidney'], h_liver:['الكبد','Liver'], h_bleed:['أمراض الدم أو النزيف','Blood or bleeding disorder'], h_immune:['المناعة','Immune'], h_preg:['حمل','Pregnancy'],
+  conditions:['أمراض مزمنة','Chronic conditions'], h_implant:['أجهزة مزروعة','Implanted devices'], surg:['عمليات سابقة','Past surgeries'],
+  h_smoke:['مدخن','Smoker'], h_disab:['إعاقة أو احتياج خاص','Disability or special need'], h_aids:['نظارة / سماعة / طرف صناعي','Glasses / hearing aid / prosthesis'], h_lang:['لغة التواصل','Preferred language'],
+  ecName:['اسم الطوارئ','Emergency contact'], ecPhone:['تليفون الطوارئ','Emergency phone'], h_ec2n:['جهة اتصال ثانية','Second contact'], h_ec2p:['رقم جهة الاتصال الثانية','Second contact number'],
+  doctor:['الطبيب','Doctor'], h_hosp:['مستشفى مفضل','Preferred hospital'], h_ins:['رقم التأمين الصحي','Insurance number'], notes:['ملاحظات','Notes']
+};
+const ANQ_ORDER = Object.keys(ANQ_FL);
+const ANQ_YN = {h_thin:1,h_heart:1,h_bp:1,h_diab:1,h_asthma:1,h_epi:1,h_kidney:1,h_liver:1,h_bleed:1,h_immune:1,h_preg:1,h_smoke:1};
+const ANQST = { stats: null, at: 0, busy: false, rec: null, err: '' };
+function anqVtext(k, v) {
+  const x = String(v == null ? '' : v).trim();
+  if (ANQ_YN[k]) { if (x === 'y') return 'نعم'; if (x === 'n') return 'لا'; }
+  if (k === 'gender') { if (x === 'm') return 'ذكر'; if (x === 'f') return 'أنثى'; }
+  return x;
+}
+async function anqToken() {
+  try { return auth && auth.currentUser ? await auth.currentUser.getIdToken() : ''; } catch (e) { return ''; }
+}
+function anqTiles() {
+  const w = $('#anq-tiles'); if (!w) return;
+  const s = ANQST.stats || {}, bad = {};
+  if (Array.isArray(s.unavailable)) s.unavailable.forEach(k => bad[String(k)] = 1);
+  if (s.errors && typeof s.errors === 'object') Object.keys(s.errors).forEach(k => { if (s.errors[k]) bad[k] = 1; });
+  const defs = [['users', 'مستخدمين'], ['accidents', 'بلاغات حوادث'], ['donors', 'متبرعين'], ['records', 'سجلات محفوظة']];
+  w.innerHTML = defs.map(([k, n]) => {
+    const raw = s[k], ok = typeof raw === 'number' && isFinite(raw) && raw >= 0 && !bad[k];
+    return `<div class="stat"><b>${ok ? raw : '—'}</b><span>${n}</span></div>`;
+  }).join('');
+  const at = $('#anq-at');
+  if (at) at.textContent = ANQST.at ? 'آخر تحديث: ' + new Date(ANQST.at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
+}
+async function anqLoad(loud) {
+  if (ANQST.busy) return;
+  const btn = $('#anq-refresh'), msg = $('#anq-msg');
+  const tk = await anqToken();
+  if (!tk) { if (msg) msg.textContent = 'الجلسة انتهت، سجّل الدخول من جديد.'; return; }
+  ANQST.busy = true; if (btn) btn.disabled = true;
+  if (loud && msg) msg.textContent = '';
+  try {
+    const r = await fetch(ANQ_API + '/admin/stats', { headers: { authorization: 'Bearer ' + tk } });
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    if (r.status === 200 && j && j.ok) { ANQST.stats = j; ANQST.at = Date.now(); if (msg) msg.textContent = ''; }
+    else if (r.status === 403 && j && j.why === 'auth') { if (msg) msg.textContent = 'الحساب ده مش أدمن على السيرفر.'; }
+    else if (r.status === 403) { if (msg) msg.textContent = 'الإدارة مش مفعّلة على السيرفر.'; }
+    else if (msg) msg.textContent = 'الأرقام مش متاحة دلوقتي.';
+  } catch (e) { if (msg) msg.textContent = 'مش قادر أوصل للسيرفر.'; }
+  ANQST.busy = false; if (btn) btn.disabled = false;
+  anqTiles();
+}
+function anqDrawRec(data, email) {
+  const out = $('#anq-rec'); if (!out) return;
+  const h = (data && data.health) || {};
+  const keys = Object.keys(h).filter(k => h[k] != null && String(h[k]).trim() !== '');
+  keys.sort((a, b) => { const i = ANQ_ORDER.indexOf(a), j = ANQ_ORDER.indexOf(b); return (i < 0 ? 999 : i) - (j < 0 ? 999 : j); });
+  const head = email ? '<p class="muted sm" style="margin:12px 0 0">سجل: <b dir="ltr" style="unicode-bidi:isolate">' + esc(email) + '</b></p>' : '';
+  if (!keys.length) { out.innerHTML = head + '<p class="muted sm">مفيش حاجة محفوظة في السجل ده.</p>'; return; }
+  out.innerHTML = head + '<div style="margin-top:6px">' + keys.map(k => {
+    const label = (ANQ_FL[k] || ['حقل آخر'])[0], v = anqVtext(k, h[k]);
+    const ltr = /^[\x20-\x7E]+$/.test(v) ? ' dir="ltr" style="unicode-bidi:isolate"' : '';
+    return '<div class="row" style="justify-content:flex-start;gap:12px;flex-wrap:wrap;border-bottom:1px solid #eee;padding:8px 0"><span class="muted sm" style="min-width:132px">' + esc(label) + '</span><b' + ltr + '>' + esc(v) + '</b></div>';
+  }).join('') + '</div>';
+}
+async function anqOpenRec() {
+  const em = $('#anq-email'), msg = $('#anq-msg'), btn = $('#anq-open'), out = $('#anq-rec');
+  const v = em ? String(em.value || '').trim() : '';
+  if (!v) { if (msg) msg.textContent = 'اكتب إيميل المستخدم.'; return; }
+  if (out) out.innerHTML = '';
+  const tk = await anqToken();
+  if (!tk) { if (msg) msg.textContent = 'الجلسة انتهت، سجّل الدخول من جديد.'; return; }
+  if (btn) btn.disabled = true; if (msg) msg.textContent = 'بيفتح…';
+  try {
+    const r = await fetch(ANQ_API + '/admin/open', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tk }, body: JSON.stringify({ email: v }) });
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    if (r.status === 200 && j && j.ok) { if (msg) msg.textContent = ''; anqDrawRec(j, v); }
+    else if (r.status === 404) { if (msg) msg.textContent = 'مفيش مستخدم بالإيميل ده.'; }
+    else if (r.status === 403 && j && j.why === 'auth') { if (msg) msg.textContent = 'الحساب ده مش أدمن.'; }
+    else if (r.status === 403) { if (msg) msg.textContent = 'الإدارة مش مفعّلة على السيرفر.'; }
+    else if (msg) msg.textContent = 'حصلت مشكلة، جرّب تاني.';
+  } catch (e) { if (msg) msg.textContent = 'حصلت مشكلة في الاتصال.'; }
+  if (btn) btn.disabled = false;
+}
+VIEWS.anq = async function () {
+  main(`<h1>انجدني</h1>
+    <p class="muted sm">أرقام انجدني المجمّعة، وسجل أي مستخدم بإيميله. الأرقام بتتحدّث لما تضغط «حدّث الأرقام».</p>
+    <div class="row" style="margin:12px 0;align-items:center"><button class="btn p" id="anq-refresh">حدّث الأرقام</button><span class="muted sm" id="anq-at"></span></div>
+    <div class="grid" id="anq-tiles"></div>
+    <div class="card" style="margin-top:18px"><h2>افتح سجل</h2><p class="muted sm">اكتب إيميل المستخدم.</p>
+      <div class="row" style="align-items:center"><input id="anq-email" class="f" style="flex:1 1 240px;min-height:42px" placeholder="البريد الإلكتروني" inputmode="email"><button class="btn" id="anq-open">افتح السجل</button></div>
+      <p class="err" id="anq-msg"></p><div id="anq-rec"></div></div>`);
+  $('#anq-refresh').onclick = () => anqLoad(true);
+  $('#anq-open').onclick = () => anqOpenRec();
+  anqTiles();
+  if (!ANQST.stats) anqLoad(false);
 };
 
 /* ---------- list + editor ---------- */
