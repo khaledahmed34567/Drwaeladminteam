@@ -68,7 +68,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
 const colGet = async n => { const s = await db.collection(n).get(), a = []; s.forEach(d => a.push({ ...d.data(), id: d.id })); return a; };
 const ST = { tab: 'dash', cache: {}, cur: null, open: new Set(), filter: 'all', q: '' };
-const TABS = [['dash', 'الرئيسية'], ['orders', 'الطلبات والمدفوعات'], ['messages', 'الرسائل والطلبات'], ['blocked', 'المحظورون'], ['users', 'المستخدمون'], ['news', 'النشرة البريدية'], ['coupons', 'أكواد الخصم'], ['paylinks', 'روابط الدفع'], ['engage', 'التفاعل والإشعارات'], ['certs', 'الشهادات'], ['files', 'الملفات المرفوعة'], ['aid', 'نساعد بعض'],['aitasks', 'مهام الذكاء الاصطناعي'],['labs', 'المعمل التفاعلي'], ['courses', 'الدورات'], ['tracks', 'المسارات'], ['posts', 'المقالات'], ['apps', 'التطبيقات'], ['tam', 'بوابة تم'], ['learners', 'المتعلمون'], ['restrict', 'القيود'], ['settings', 'الباقات والإعدادات'], ['media', 'رفع الصور'], ['anq', 'انجدني'],['msg', 'رسالة']];
+const TABS = [['dash', 'الرئيسية'], ['orders', 'الطلبات والمدفوعات'], ['messages', 'الرسائل والطلبات'], ['blocked', 'المحظورون'], ['users', 'المستخدمون'], ['news', 'النشرة البريدية'], ['coupons', 'أكواد الخصم'], ['paylinks', 'روابط الدفع'], ['engage', 'التفاعل والإشعارات'], ['certs', 'الشهادات'], ['files', 'الملفات المرفوعة'], ['aid', 'نساعد بعض'],['aitasks', 'مهام الذكاء الاصطناعي'],['labs', 'المعمل التفاعلي'], ['courses', 'الدورات'], ['tracks', 'المسارات'], ['posts', 'المقالات'], ['apps', 'التطبيقات'], ['tam', 'بوابة تم'], ['learners', 'المتعلمون'], ['restrict', 'القيود'], ['settings', 'الباقات والإعدادات'], ['media', 'رفع الصور'], ['anq', 'انجدني'],['naj', 'مستشفيات نَجدِتك'],['msg', 'رسالة']];
 
 /* ---------- text <-> blocks ---------- */
 function textToBlocks(t) {
@@ -449,6 +449,97 @@ VIEWS.anq = async function () {
   $('#anq-open').onclick = () => anqOpenRec();
   anqTiles();
   if (!ANQST.stats) anqLoad(false);
+};
+
+/* ---------- نَجدِتك: إدارة المستشفيات والمنشآت ---------- */
+const NAJST = { list: null, at: 0, busy: false, q: '', f: 'all' };
+const NAJ_LBL = { pending: 'بانتظار التفعيل', active: 'مفعّلة', restricted: 'مقيّدة' };
+async function najCall(path, opt) {
+  const tk = await anqToken();
+  if (!tk) return { s: 0, j: { error: 'session' } };
+  const o = Object.assign({ headers: {} }, opt || {});
+  o.headers = Object.assign({ authorization: 'Bearer ' + tk }, o.headers);
+  try { const r = await fetch(ANQ_API + path, o); let j = {}; try { j = await r.json(); } catch (e) {} return { s: r.status, j: j }; }
+  catch (e) { return { s: -1, j: {} }; }
+}
+function najErr(r) {
+  if (r.j && r.j.error === 'session') return 'الجلسة انتهت، سجّل الدخول من جديد.';
+  if (r.s === 401) return 'الحساب ده مش أدمن على السيرفر.';
+  if (r.s === 429) return 'محاولات كتير، استنى شوية.';
+  if (r.s === -1 || r.s === 0) return 'مش قادر أوصل للسيرفر.';
+  if (r.j && r.j.error === 'email') return 'الإيميل مش صحيح.';
+  if (r.j && r.j.error === 'name') return 'اكتب اسم المنشأة (حرفين على الأقل).';
+  return 'حصلت مشكلة، جرّب تاني.';
+}
+function najTiles() {
+  const w = $('#naj-tiles'); if (!w) return;
+  const L = NAJST.list || [], c = { pending: 0, active: 0, restricted: 0 }; let rec = 0;
+  L.forEach(f => { if (c[f.status] != null) c[f.status]++; rec += +f.records || 0; });
+  const d = NAJST.list ? [[L.length, 'منشآت'], [c.pending, 'بانتظار التفعيل'], [c.active, 'مفعّلة'], [c.restricted, 'مقيّدة'], [rec, 'سجلات مرضى مستلمة']] : [];
+  w.innerHTML = d.map(x => '<div class="stat"><b>' + x[0] + '</b><span>' + x[1] + '</span></div>').join('');
+}
+function najRows() {
+  const out = $('#naj-rows'); if (!out) return;
+  const q = (NAJST.q || '').trim().toLowerCase();
+  let L = (NAJST.list || []).filter(f => (NAJST.f === 'all' || f.status === NAJST.f) && (!q || (f.name + ' ' + f.email + ' ' + (f.city || '') + ' ' + (f.phone || '')).toLowerCase().indexOf(q) > -1));
+  if (!L.length) { out.innerHTML = '<tr><td colspan="7" class="muted sm" style="padding:16px">' + (NAJST.list ? 'مفيش منشآت مطابقة.' : 'بيحمّل…') + '</td></tr>'; return; }
+  const cls = { pending: 'tag gold', active: 'tag ok', restricted: 'tag bad' };
+  out.innerHTML = L.map(f => {
+    const d = f.at ? new Date(+f.at).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+    const E = esc(f.email);
+    const b = (st, t, p) => f.status === st ? '' : '<button class="btn' + (p ? ' p' : '') + '" data-naj="' + st + '" data-e="' + E + '" style="padding:4px 12px;min-height:0">' + t + '</button>';
+    return '<tr><td><b>' + esc(f.name || '') + '</b><div class="muted sm" dir="ltr" style="unicode-bidi:isolate;text-align:right">' + E + '</div></td><td>' + esc(f.type || '') + '</td><td>' + esc(f.city || '') + '</td><td dir="ltr" style="unicode-bidi:isolate">' + esc(f.phone || '') + '</td><td><span class="' + (cls[f.status] || 'tag') + '">' + esc(NAJ_LBL[f.status] || f.status || '') + '</span></td><td>' + (+f.records || 0) + '</td><td style="white-space:nowrap">' + b('active', 'تفعيل', true) + ' ' + b('restricted', 'تقييد') + ' ' + b('pending', 'إرجاع للانتظار') + '<div class="muted sm">' + esc(d) + '</div></td></tr>';
+  }).join('');
+}
+async function najLoad(loud) {
+  if (NAJST.busy) return;
+  const btn = $('#naj-refresh'), msg = $('#naj-msg');
+  NAJST.busy = true; if (btn) btn.disabled = true; if (loud && msg) msg.textContent = '';
+  const r = await najCall('/admin/naj');
+  if (r.s === 200 && r.j && r.j.ok) { NAJST.list = r.j.facilities || []; NAJST.at = Date.now(); if (msg) msg.textContent = ''; }
+  else if (msg) msg.textContent = najErr(r);
+  NAJST.busy = false; if (btn) btn.disabled = false;
+  const at = $('#naj-at'); if (at) at.textContent = NAJST.at ? 'آخر تحديث: ' + new Date(NAJST.at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
+  najTiles(); najRows();
+}
+async function najSet(email, st) {
+  const msg = $('#naj-msg');
+  if (st === 'restricted' && !confirm('تقييد المنشأة هيوقّف دخولها وهيفصل أي جلسة مفتوحة. متأكد؟')) return;
+  if (msg) msg.textContent = 'بيحدّث…';
+  const r = await najCall('/admin/naj', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: email, status: st }) });
+  if (r.s === 200 && r.j && r.j.ok) { if (msg) msg.textContent = ''; await najLoad(false); } else if (msg) msg.textContent = najErr(r);
+}
+async function najAdd() {
+  const g = id => String(($('#' + id) || {}).value || '').trim(), msg = $('#naj-msg');
+  const body = { email: g('naj-n-email'), name: g('naj-n-name'), type: g('naj-n-type'), city: g('naj-n-city'), phone: g('naj-n-phone'), status: g('naj-n-status') || 'pending' };
+  if (!body.email || !body.name) { if (msg) msg.textContent = 'اكتب الاسم والإيميل.'; return; }
+  if (msg) msg.textContent = 'بيضيف…';
+  const r = await najCall('/admin/naj', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.s === 200 && r.j && r.j.ok) { ['naj-n-email', 'naj-n-name', 'naj-n-type', 'naj-n-city', 'naj-n-phone'].forEach(i => { const e = $('#' + i); if (e) e.value = ''; }); if (msg) msg.textContent = ''; await najLoad(false); }
+  else if (msg) msg.textContent = najErr(r);
+}
+VIEWS.naj = async function () {
+  main(`<h1>مستشفيات نَجدِتك</h1>
+    <p class="muted sm">المنشآت اللي سجّلت في نَجدِتك. المنشأة الجديدة بتبقى «بانتظار التفعيل» ومش بتقدر تستلم بيانات مرضى لحد ما تفعّلها. التقييد بيقفل دخولها فورًا.</p>
+    <div class="row" style="margin:12px 0;align-items:center"><button class="btn p" id="naj-refresh">حدّث القائمة</button><span class="muted sm" id="naj-at"></span></div>
+    <div class="grid" id="naj-tiles"></div>
+    <div class="card" style="margin-top:18px">
+      <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap"><input id="naj-q" class="f" style="flex:1 1 220px;min-height:42px" placeholder="بحث بالاسم أو الإيميل أو المدينة">
+        <select id="naj-f" class="f" style="min-height:42px"><option value="all">كل الحالات</option><option value="pending">بانتظار التفعيل</option><option value="active">مفعّلة</option><option value="restricted">مقيّدة</option></select></div>
+      <div class="tw" style="margin-top:10px"><table><thead><tr><th>المنشأة</th><th>النوع</th><th>المدينة</th><th>الهاتف</th><th>الحالة</th><th>سجلات</th><th></th></tr></thead><tbody id="naj-rows"></tbody></table></div>
+    </div>
+    <div class="card" style="margin-top:18px"><h2>إضافة منشأة يدويًا</h2><p class="muted sm">بتتسجّل بالحالة اللي تختارها. بعدها المنشأة تدخل بإيميلها وكود التحقق.</p>
+      <div class="g2"><input id="naj-n-name" class="f" placeholder="اسم المنشأة"><input id="naj-n-email" class="f" dir="ltr" placeholder="إيميل الدخول" inputmode="email"><input id="naj-n-type" class="f" placeholder="النوع (مستشفى، عيادة…)"><input id="naj-n-city" class="f" placeholder="المدينة"><input id="naj-n-phone" class="f" dir="ltr" placeholder="الهاتف"><select id="naj-n-status" class="f"><option value="pending">بانتظار التفعيل</option><option value="active">مفعّلة</option></select></div>
+      <div class="row" style="margin-top:10px"><button class="btn p" id="naj-add">إضافة</button></div></div>
+    <p class="err" id="naj-msg"></p>`);
+  $('#naj-refresh').onclick = () => najLoad(true);
+  $('#naj-add').onclick = () => najAdd();
+  $('#naj-q').value = NAJST.q; $('#naj-f').value = NAJST.f;
+  $('#naj-q').oninput = e => { NAJST.q = e.target.value; najRows(); };
+  $('#naj-f').onchange = e => { NAJST.f = e.target.value; najRows(); };
+  $('#naj-rows').onclick = e => { const b = e.target.closest('[data-naj]'); if (b) najSet(b.getAttribute('data-e'), b.getAttribute('data-naj')); };
+  najTiles(); najRows();
+  najLoad(false);
 };
 
 /* ---------- list + editor ---------- */
