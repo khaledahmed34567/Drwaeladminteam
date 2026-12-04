@@ -1439,18 +1439,24 @@ new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
 #mcmp .hint{font-size:12px;color:var(--cmu);margin-top:8px}
 #mcmp .hid{display:none}
 @media(max-width:520px){#mcmp .row{grid-template-columns:1fr}}
+#mcmp select{width:100%;box-sizing:border-box;background:var(--cin);border:1px solid var(--cbd);border-radius:12px;padding:11px 12px;color:var(--ctx);font:inherit;font-size:14px}
+#mcmp .cnt{font-size:11.5px;color:var(--cmu);margin-top:6px;direction:ltr;text-align:left}
+#mcmp .cnt.over{color:var(--cno);font-weight:700}
+#mcmp .hint:empty{display:none}
 </style>
 <div id="mcmp" role="dialog" aria-modal="true" aria-label="إرسال رسالة">
   <div class="box">
     <h3>إرسال رسالة</h3>
     <p class="sub">الرسالة توصل على بريد المستخدم بتصميم الموقع. اللينك والصورة اختياريين.</p>
+    <p class="hint" style="margin:-6px 0 14px">الحد: 20 رسالة في الساعة، و3 رسائل لنفس البريد. الصورة PNG أو JPEG أو GIF أو WebP وأقل من 1 ميجا.</p>
     <div class="banner hid" id="mcmpBanner" role="status"></div>
     <div class="f">
       <label for="mcmpText">نص الرسالة</label>
       <textarea id="mcmpText" placeholder="اكتب الرسالة…" oninput="mcmpSync()"></textarea>
+      <div class="cnt" id="mcmpCnt">0 / 4000</div>
     </div>
     <div class="f">
-      <label for="mcmpTo">المستلم (بريد المستخدم)</label>
+      <label for="mcmpTo">بريد المستلم</label>
       <input type="email" id="mcmpTo" placeholder="user@example.com" dir="ltr" oninput="mcmpSync()">
     </div>
     <div class="f">
@@ -1459,6 +1465,32 @@ new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
         <input type="url" id="mcmpUrl" placeholder="https://" oninput="mcmpSync()" dir="ltr">
         <input type="text" id="mcmpLabel" placeholder="نص الزرار" oninput="mcmpSync()">
       </div>
+    </div>
+    <div class="f">
+      <label>عنوان الرسالة وموضوع الإيميل (اختياري)</label>
+      <div class="row">
+        <input type="text" id="mcmpTitle" placeholder="عنوان الرسالة" maxlength="120" oninput="mcmpSync()">
+        <input type="text" id="mcmpSubject" placeholder="موضوع الإيميل" maxlength="160" oninput="mcmpSync()">
+      </div>
+    </div>
+    <div class="f">
+      <label for="mcmpPortal">البوابة</label>
+      <select id="mcmpPortal" onchange="mcmpSync()">
+        <option value="sarmad" selected>سرمد — Sarmad</option>
+        <option value="learning">سرمد ليرننج — Sarmad Learning</option>
+        <option value="raqeem">رقيم — Raqeem</option>
+        <option value="tabshark">تاب شارك — TabShark</option>
+        <option value="anqudni">انجدني — Injedni</option>
+        <option value="yaqez">يقظ — Yaqez</option>
+        <option value="najdetak">نجدتك — Najdetak</option>
+      </select>
+      <div class="hint">البوابة تحدد الشعار واللون والإيميل المرسل.</div>
+    </div>
+    <div class="f">
+      <label for="mcmpLang">لغة الرسالة</label>
+      <select id="mcmpLang" onchange="mcmpSync()">
+        <option value="ar">عربي</option><option value="en">إنجليزي</option>
+      </select>
     </div>
     <div class="f">
       <label>صورة (اختياري)</label>
@@ -1478,9 +1510,9 @@ new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
 <script>
 /* Compose screen. Sends through the Sarmad worker: POST /anq/admin/mail with the signed-in
    admin's Firebase idToken as Bearer. Image goes inline as base64, no upload host. */
-var mcmpImgData = null, mcmpImgMime = null;
+var mcmpImgData = null, mcmpImgMime = null, mcmpTouched = false;
 var MCMP_API = 'https://sarmad-bot.khaledahmedelbrbary80.workers.dev/anq/admin/mail';
-function openCompose(){ document.getElementById('mcmp').classList.add('on'); mcmpBanner('',''); mcmpSync(); }
+function openCompose(){ document.getElementById('mcmp').classList.add('on'); mcmpBanner('',''); mcmpTouched = false; mcmpSync(); }
 function closeCompose(){ document.getElementById('mcmp').classList.remove('on'); if (window.mcmpOnClose) window.mcmpOnClose(); }
 function mcmpBanner(kind, text){
   var el = document.getElementById('mcmpBanner');
@@ -1488,6 +1520,12 @@ function mcmpBanner(kind, text){
   el.className = 'banner ' + kind; el.textContent = text;
 }
 function mcmpValidEmail(v){ return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v); }
+function mcmpCntUpdate(){
+  var t = document.getElementById('mcmpText').value || '';
+  var c = document.getElementById('mcmpCnt'); if (!c) return;
+  c.textContent = t.length + ' / 4000';
+  c.className = 'cnt' + (t.length > 4000 ? ' over' : '');
+}
 function mcmpSync(){
   var t = document.getElementById('mcmpText').value.trim();
   var to = document.getElementById('mcmpTo').value.trim();
@@ -1496,16 +1534,22 @@ function mcmpSync(){
   var btn = document.getElementById('mcmpSend');
   var badTo = !mcmpValidEmail(to);
   var badLink = (u !== '' && !/^https?:\/\/\S+$/i.test(u)) || (u === '' && l !== '');
-  btn.disabled = (t === '' || badTo || badLink) || btn.dataset.busy === '1';
+  var over = (document.getElementById('mcmpText').value || '').length > 4000;
+  mcmpCntUpdate();
+  btn.disabled = (t === '' || badTo || badLink || over) || btn.dataset.busy === '1';
   var el = document.getElementById('mcmpBanner');
   if (el.dataset.keep === '1') return;
-  if (badTo) mcmpBanner('no', to === '' ? 'اكتب بريد المستلم' : 'البريد مش مظبوط');
+  if (!mcmpTouched) { mcmpTouched = (t !== '' || to !== '' || u !== '' || l !== ''); if (!mcmpTouched) { mcmpBanner('',''); return; } }
+  if (over) mcmpBanner('no', 'النص أطول من 4000 حرف');
+  else if (badTo) mcmpBanner('no', to === '' ? 'اكتب بريد المستلم' : 'البريد مش مظبوط');
   else if (badLink) mcmpBanner('no', u === '' ? 'اكتب اللينك الأول' : 'اللينك لازم يبدأ بـ https://');
-  else if (['اكتب بريد المستلم','البريد مش مظبوط','اكتب اللينك الأول','اللينك لازم يبدأ بـ https://'].indexOf(el.textContent) >= 0) mcmpBanner('','');
+  else if (['اكتب بريد المستلم','البريد مش مظبوط','اكتب اللينك الأول','اللينك لازم يبدأ بـ https://','النص أطول من 4000 حرف'].indexOf(el.textContent) >= 0) mcmpBanner('','');
 }
+var MCMP_OK_IMG = { 'image/png':1, 'image/jpeg':1, 'image/gif':1, 'image/webp':1 };
 function mcmpPick(inp){
   var f = inp.files && inp.files[0]; if (!f) return;
-  if (!/^image\//.test(f.type)) return;
+  if (!MCMP_OK_IMG[String(f.type || '').toLowerCase()]){ inp.value=''; mcmpClearImg(); mcmpBanner('no','الصورة لازم PNG أو JPEG أو GIF أو WebP'); return; }
+  if (f.size > 1024*1024){ inp.value=''; mcmpClearImg(); mcmpBanner('no','الصورة أكبر من 1 ميجا'); return; }
   var r = new FileReader();
   r.onload = function(){ mcmpImgData = r.result; mcmpImgMime = f.type;
     document.getElementById('mcmpImg').src = r.result;
@@ -1517,10 +1561,17 @@ function mcmpClearImg(){ mcmpImgData = null; mcmpImgMime = null; document.getEle
   document.getElementById('mcmpPrev').classList.add('hid'); document.getElementById('mcmpFileName').textContent = ''; }
 function mcmpPayload(){
   var p = { to: document.getElementById('mcmpTo').value.trim(),
-            text: document.getElementById('mcmpText').value.trim() };
+            text: document.getElementById('mcmpText').value.trim(),
+            portal: (document.getElementById('mcmpPortal') || {}).value || 'sarmad' };
+  var tt = (document.getElementById('mcmpTitle') || {}).value || '';
+  var su = (document.getElementById('mcmpSubject') || {}).value || '';
+  var lg = (document.getElementById('mcmpLang') || {}).value || 'ar';
+  if (tt.trim()) p.title = tt.trim();
+  if (su.trim()) p.subject = su.trim();
+  p.lang = (lg === 'en' ? 'en' : 'ar');
   var u = document.getElementById('mcmpUrl').value.trim(), l = document.getElementById('mcmpLabel').value.trim();
   if (u){ p.linkUrl = u; if (l) p.linkLabel = l; }
-  if (mcmpImgData){ p.image = { data: String(mcmpImgData).split(',')[1] || '', mime: mcmpImgMime || 'image/png' }; }
+  if (mcmpImgData){ p.image = { data: String(mcmpImgData), mime: mcmpImgMime || 'image/png' }; }
   return p;
 }
 function sendAdminMessage(payload){
@@ -1530,18 +1581,34 @@ function sendAdminMessage(payload){
       body: JSON.stringify(payload) });
   }).then(function(r){
     return r.json().catch(function(){ return {}; }).then(function(j){
-      if (r.ok && j && j.sent) return { ok:true, sent:true };
+      if (r.ok && j && j.ok !== false) return { ok:true, sent:(j && j.sent != null ? j.sent : 1), id:(j && j.id) || '' };
+      if (r.status === 429) return { ok:false, why:'rate', wait:(j && (j.wait || j.retryAfter)) || 0, scope:(j && j.scope) || '' };
+      if (r.status === 400) return { ok:false, why:'bad', code:(j && (j.error || j.why)) || '' };
+      if (r.status === 401) return { ok:false, why:'auth' };
+      if (r.status === 403 && j && j.error === 'token') return { ok:false, why:'auth' };
+      if (r.status === 403 && j && j.why === 'auth') return { ok:false, why:'auth' };
       if (r.status === 403 && j && j.why === 'off') return { ok:false, why:'off' };
-      if (r.status === 403) return { ok:false, why:'auth' };
-      if (r.status === 502) return { ok:false, why:'refused', detail:(j && (j.message || j.why)) || '' };
+      if (r.status === 403) return { ok:false, why:'origin' };
+      if (r.status === 502) return { ok:false, why:'refused', detail:(j && (j.error ? j.error : '') ) + (j && j.status ? ' ' + j.status : '') };
       return { ok:false, why:'other', status:r.status };
     });
   });
 }
 function mcmpFailText(res){
   if (!res) return 'تعذر الإرسال، جرّب تاني';
+  if (res.why === 'rate'){ var w = parseInt(res.wait, 10), m = w > 0 ? Math.ceil(w/60) : 0;
+    if (res.scope === 'recipient') return m > 0 ? 'المستلم ده استلم الحد المسموح (3 رسائل في الساعة). استنى ' + m + ' دقيقة.' : 'المستلم ده استلم الحد المسموح (3 رسائل في الساعة).';
+    return m > 0 ? 'وصلت حد الإرسال (20 رسالة في الساعة). استنى ' + m + ' دقيقة.' : 'وصلت حد الإرسال (20 رسالة في الساعة).'; }
+  if (res.why === 'bad'){
+    if (res.code === 'email') return 'بريد المستلم مش مظبوط';
+    if (res.code === 'text') return 'نص الرسالة فاضي أو أطول من 4000 حرف';
+    if (res.code === 'url') return 'اللينك لازم يبدأ بـ http:// أو https://';
+    if (res.code === 'image') return 'الصورة مش مقبولة (PNG أو JPEG أو GIF أو WebP وأقل من 1 ميجا)';
+    return 'البيانات مش مظبوطة، راجعها وجرب تاني';
+  }
   if (res.why === 'auth') return 'الجلسة انتهت، سجّل الدخول تاني';
   if (res.why === 'off') return 'الإرسال غير مفعّل على السيرفر';
+  if (res.why === 'origin') return 'الطلب اترفض من السيرفر (origin)';
   if (res.why === 'refused') return 'خدمة البريد رفضت الرسالة' + (res.detail ? ': ' + res.detail : '');
   return 'تعذر الإرسال، جرّب تاني';
 }
@@ -1555,8 +1622,9 @@ function mcmpSend(){
     if (res && res.ok && res.sent){
       document.getElementById('mcmpText').value = ''; document.getElementById('mcmpUrl').value = '';
       document.getElementById('mcmpLabel').value = ''; mcmpClearImg();
+      ['mcmpTitle','mcmpSubject'].forEach(function(i){ var e=document.getElementById(i); if(e) e.value=''; });
       btn.textContent = 'إرسال'; btn.dataset.busy = '0'; delete el.dataset.keep; mcmpSync();
-      mcmpBanner('ok', 'تم الإرسال');
+      mcmpBanner('ok', 'تم الإرسال — sent: ' + (res.sent != null ? res.sent : 1) + (res.id ? ' — رقم الرسالة: ' + res.id : ''));
     } else {
       btn.textContent = 'إرسال'; btn.dataset.busy = '0'; delete el.dataset.keep; mcmpSync();
       mcmpBanner('no', mcmpFailText(res));
